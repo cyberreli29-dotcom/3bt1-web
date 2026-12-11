@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { X } from 'lucide-react';
 import { SUBJECT_MAP } from '../constants/subjects';
 import type { TestItem } from '../types';
+import { LearningUnitStudio } from './studio/LearningUnitStudio';
 
 interface TestDetailModalProps {
   test: TestItem | null;
@@ -14,6 +15,10 @@ export function TestDetailModal({ test, onClose }: TestDetailModalProps) {
   const [activeTab, setActiveTab] = useState<DetailTab>('summary');
 
   if (!test) return null;
+
+  if (test.unit) {
+    return <LearningUnitStudio test={test} onClose={onClose} />;
+  }
 
   const meta = SUBJECT_MAP[test.subject];
   const content =

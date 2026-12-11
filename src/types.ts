@@ -110,21 +110,6 @@ export interface AdminUserEntry {
   moderationReason: string;
 }
 
-export interface TestItem {
-  id: string;
-  title: string;
-  subject: SubjectId;
-  date: string;
-  desc: string;
-  summary: string;
-  tasks: string;
-  mindmap: string;
-  visibility: 'class';
-  authorUid: string;
-  createdAt?: unknown;
-  updatedAt?: unknown;
-}
-
 export interface DonationItem {
   id: string;
   subject: SubjectId;
@@ -146,4 +131,164 @@ export interface TourStep {
   text: string;
   view?: MainView;
 }
+
+export type FlashcardDifficulty = 'easy' | 'medium' | 'hard';
+
+export interface FlashcardItem {
+  id: string;
+  front: string;
+  back: string;
+  hint?: string;
+}
+
+export interface FlashcardDeck {
+  level: FlashcardDifficulty;
+  title: string;
+  subtitle: string;
+  badgeLabel: string;
+  externalUrl: string;
+  cards: FlashcardItem[];
+}
+
+export interface SummarySection {
+  id: string;
+  number: string;
+  title: string;
+  lead: string;
+  keyPoints: {
+    term: string;
+    detail: string;
+  }[];
+  examTip?: string;
+}
+
+export interface MindmapNode {
+  id: string;
+  title: string;
+  summary: string;
+  children?: MindmapNode[];
+}
+
+export interface AudioChapter {
+  timeSec: number;
+  label: string;
+  description: string;
+}
+
+export interface SingleChoiceQuestion {
+  id: string;
+  prompt: string;
+  options: string[];
+  correctIndex: number;
+  explanation: string;
+}
+
+export interface MultipleAnswerQuestion {
+  id: string;
+  prompt: string;
+  options: string[];
+  correctIndices: number[];
+  explanation: string;
+}
+
+export interface OpenQuestionKeyword {
+  label: string;
+  patterns: string[];
+  points: number;
+}
+
+export interface OpenQuestion {
+  id: string;
+  prompt: string;
+  sampleAnswer: string;
+  keywords: OpenQuestionKeyword[];
+  maxPoints: number;
+}
+
+export type DiagramKind = 'long_bone' | 'bone_layers' | 'bone_types';
+
+export interface DiagramPin {
+  id: string;
+  number: number;
+  x: number;
+  y: number;
+  correctLabel: string;
+  hint: string;
+}
+
+export interface DiagramLabelTask {
+  id: string;
+  title: string;
+  instruction: string;
+  diagram: DiagramKind;
+  pins: DiagramPin[];
+  labelPool: string[];
+}
+
+export interface SlideItem {
+  id: string;
+  slideNumber: number;
+  title: string;
+  imageUrl: string;
+  takeaways: string[];
+  audioStartSec?: number;
+}
+
+export interface PracticeTestVariant {
+  id: string;
+  title: string;
+  subtitle: string;
+  estimatedMinutes: number;
+  singleChoice: SingleChoiceQuestion[];
+  multipleAnswer: MultipleAnswerQuestion[];
+  openQuestions: OpenQuestion[];
+  diagramTasks: DiagramLabelTask[];
+}
+
+export interface PracticeAttemptRecord {
+  id: string;
+  variantId: string;
+  variantTitle: string;
+  completedAtIso: string;
+  totalScore: number;
+  maxScore: number;
+  percent: number;
+  gradeLabel: string;
+}
+
+export interface LearningUnitContent {
+  unitCode: string;
+  audioUrl: string;
+  audioTitle: string;
+  audioDurationLabel: string;
+  audioChapters: AudioChapter[];
+  videoUrl?: string;
+  videoNote: string;
+  slides: SlideItem[];
+  mindmapExternalUrl: string;
+  mindmapExternalLabel: string;
+  mindmapRoot: MindmapNode;
+  summaryIntro: string;
+  summarySections: SummarySection[];
+  flashcardDecks: FlashcardDeck[];
+  practiceTests: PracticeTestVariant[];
+  sourceNote: string;
+}
+
+export interface TestItem {
+  id: string;
+  title: string;
+  subject: SubjectId;
+  date: string;
+  desc: string;
+  summary: string;
+  tasks: string;
+  mindmap: string;
+  visibility: 'class';
+  authorUid: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+  unit?: LearningUnitContent;
+}
+
 

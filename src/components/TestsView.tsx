@@ -92,10 +92,12 @@ export function TestsView({
         >
           {filteredTests.map((test) => {
             const meta = SUBJECT_MAP[test.subject];
+            const isStudioUnit = Boolean(test.unit);
             return (
               <article
                 key={test.id}
-                className="bg-white rounded-2xl p-5 border border-[#d8e6df] shadow-xs hover:shadow-md transition-shadow flex flex-col justify-between"
+                onClick={() => onSelectTest(test)}
+                className="bg-white rounded-2xl p-5 sm:p-6 border border-[#d8e6df] shadow-xs hover:shadow-md hover:border-[#0d9488] transition-all flex flex-col justify-between cursor-pointer"
               >
                 <div>
                   <div className="flex items-center justify-between gap-2 mb-2 text-xs text-slate-500 font-semibold">
@@ -104,21 +106,30 @@ export function TestsView({
                     </span>
                     <span className="tabular-nums">{test.date}</span>
                   </div>
-                  <h3 className="text-lg font-bold text-[#0b2545] mb-1.5">
+                  <h3 className="font-display text-lg font-bold text-[#0b2545] mb-1.5">
                     {test.title}
                   </h3>
-                  <p className="text-sm text-slate-600 leading-relaxed mb-5">
+                  <p className="text-sm text-slate-600 leading-relaxed mb-4">
                     {test.desc}
                   </p>
+                  {test.unit && (
+                    <p className="text-xs font-mono text-slate-500 tabular-nums mb-4">
+                      {test.unit.slides.length} Folien · 3 Karteikarten-Level ·{' '}
+                      {test.unit.practiceTests.length} Probetests
+                    </p>
+                  )}
                 </div>
 
                 <div className="pt-3.5 border-t border-slate-100 flex items-center justify-between gap-2">
                   <button
                     type="button"
-                    onClick={() => onSelectTest(test)}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onSelectTest(test);
+                    }}
                     className="text-sm font-semibold text-[#0d9488] hover:text-[#0b2545] cursor-pointer whitespace-nowrap"
                   >
-                    Lernmaterial öffnen →
+                    {isStudioUnit ? 'Lernstudio öffnen →' : 'Lernmaterial öffnen →'}
                   </button>
                 </div>
               </article>
