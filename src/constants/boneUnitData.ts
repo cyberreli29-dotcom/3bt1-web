@@ -1054,8 +1054,9 @@ export const BONE_LEARNING_UNIT: LearningUnitContent = {
       description: 'Form folgt Funktion: Röhren-, kurze, flache, irreguläre Knochen & Sesambeine.',
     },
   ],
+  videoUrl: '/assets/aistudio/Die_R_stung_unseres_K_rpers_c5533ce2.mp4',
   videoNote:
-    'Alle 12 Original-PowerPoint-Folien sind hier direkt mit dem Audio-Podcast zu einem abspielbaren Erklärvideo synchronisiert. Optional kannst du auch eine eigene lokale .mp4/.webm-Videodatei direkt in den Player laden.',
+    'Das Erklärvideo „Die Rüstung unseres Körpers“ ist hier direkt eingebettet. Zusätzlich kannst du jederzeit eine eigene lokale .mp4/.webm-Videodatei laden oder im Tab „Folien-Video“ die 12 Folien mit Audio abspielen.',
   slides: BONE_POWERPOINT_SLIDES,
   mindmapExternalUrl: 'https://notebooklm.link.google/ugVUMix8CXi0',
   mindmapExternalLabel: 'Original-Mindmap in NotebookLM öffnen',

@@ -8,6 +8,7 @@ import {
   Pause,
   Play,
   Presentation,
+  RotateCcw,
   Upload,
   Volume2,
   VolumeX,
@@ -66,6 +67,11 @@ export function MediaAndSlidesModule({
     if (!el) return;
     el.muted = isMuted;
   }, [isMuted]);
+
+  useEffect(() => {
+    setCustomVideoUrl(initialVideoUrl || null);
+    setCustomVideoName('');
+  }, [initialVideoUrl]);
 
   useEffect(() => {
     return () => {
@@ -148,6 +154,15 @@ export function MediaAndSlidesModule({
     setCustomVideoUrl(blobUrl);
     setCustomVideoName(file.name);
     setMediaMode('video');
+    e.target.value = '';
+  };
+
+  const handleResetVideo = () => {
+    if (customVideoUrl && customVideoUrl.startsWith('blob:')) {
+      URL.revokeObjectURL(customVideoUrl);
+    }
+    setCustomVideoUrl(initialVideoUrl || null);
+    setCustomVideoName('');
   };
 
   const progressPct = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
@@ -527,29 +542,52 @@ export function MediaAndSlidesModule({
               <p className="text-sm text-slate-600 mt-0.5">{videoNote}</p>
             </div>
 
-            <label className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0b2545] hover:bg-[#133868] text-white text-xs sm:text-sm font-semibold cursor-pointer whitespace-nowrap shrink-0">
-              <Upload className="w-4 h-4" />
-              <span>Video-Datei laden (.mp4 / .webm)</span>
-              <input
-                type="file"
-                accept="video/mp4,video/webm,video/quicktime,video/*"
-                onChange={handleVideoFileSelect}
-                className="sr-only"
-              />
-            </label>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {customVideoName && initialVideoUrl && (
+                <button
+                  type="button"
+                  onClick={handleResetVideo}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[#0b2545] text-xs sm:text-sm font-semibold cursor-pointer whitespace-nowrap"
+                >
+                  <RotateCcw className="w-4 h-4" />
+                  <span>Standard-Video</span>
+                </button>
+              )}
+
+              <label className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0b2545] hover:bg-[#133868] text-white text-xs sm:text-sm font-semibold cursor-pointer whitespace-nowrap shrink-0">
+                <Upload className="w-4 h-4" />
+                <span>Video-Datei laden (.mp4 / .webm)</span>
+                <input
+                  type="file"
+                  accept="video/mp4,video/webm,video/quicktime,video/*"
+                  onChange={handleVideoFileSelect}
+                  className="sr-only"
+                />
+              </label>
+            </div>
           </div>
 
           {customVideoUrl ? (
-            <div className="space-y-2">
-              {customVideoName && (
-                <p className="text-xs font-medium text-slate-500">
-                  Geladenes Video: <strong className="text-[#0b2545]">{customVideoName}</strong>
-                </p>
-              )}
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-medium text-slate-500">
+                {customVideoName ? (
+                  <span>
+                    Geladenes Video: <strong className="text-[#0b2545]">{customVideoName}</strong>
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 text-[#0d9488] font-semibold">
+                    <Film className="w-3.5 h-3.5 shrink-0" />
+                    <span>Original-Erklärvideo: „Die Rüstung unseres Körpers“ (.mp4)</span>
+                  </span>
+                )}
+              </div>
               <video
+                key={customVideoUrl}
                 src={customVideoUrl}
                 controls
-                className="w-full max-h-[480px] rounded-2xl bg-slate-950 border border-slate-200"
+                playsInline
+                preload="metadata"
+                className="w-full max-h-[520px] rounded-2xl bg-slate-950 border border-slate-200"
               />
             </div>
           ) : (
