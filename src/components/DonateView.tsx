@@ -113,8 +113,8 @@ export function DonateView({
       <div className="max-w-2xl mx-auto bg-white rounded-3xl p-6 sm:p-8 border border-[#d8e6df] shadow-sm">
         {isEarlyAccess ? (
           <div className="text-center py-4 space-y-4">
-            <div className="w-16 h-16 mx-auto">
-              <MascotAvatar mood="happy" className="w-16 h-16 mx-auto" />
+            <div className="w-20 h-22 mx-auto flex items-center justify-center drop-shadow-[0_8px_14px_rgba(11,37,69,0.16)] animate-mascot-float">
+              <MascotAvatar mood="happy" className="w-full h-full" />
             </div>
             <h3 className="font-display text-lg font-bold text-[#0b2545]">
               Early-Access ohne Account aktiv

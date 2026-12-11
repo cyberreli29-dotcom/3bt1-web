@@ -128,6 +128,11 @@
   50% { transform: translateY(-4px); }
 }
 
+@keyframes mascotFloat {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-3.5px); }
+}
+
 @keyframes cardFadeUp {
   from {
     opacity: 0;
@@ -165,6 +170,10 @@
   animation: mascotBounce 2.6s ease-in-out infinite;
 }
 
+.animate-mascot-float {
+  animation: mascotFloat 3.4s ease-in-out infinite;
+}
+
 .animate-card-enter {
   animation: cardFadeUp 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
@@ -177,6 +186,42 @@
   animation: tourStepFade 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+/* 3D Karteikarten-Perspektive & Aufleucht-Effekte */
+.perspective-1400 {
+  perspective: 1400px;
+}
+
+.preserve-3d {
+  transform-style: preserve-3d;
+}
+
+.backface-hidden {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.rotate-y-180 {
+  transform: rotateY(180deg);
+}
+
+@keyframes flashcardShimmer {
+  0% {
+    transform: translateX(-140%) skewX(-18deg);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.75;
+  }
+  100% {
+    transform: translateX(220%) skewX(-18deg);
+    opacity: 0;
+  }
+}
+
+.animate-card-shimmer {
+  animation: flashcardShimmer 0.7s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .glow-cyber,
   .glow-gold,
@@ -184,10 +229,13 @@
   .glow-plasma,
   .glow-vip,
   .animate-mascot-bounce,
+  .animate-mascot-float,
   .animate-card-enter,
   .animate-tour-bubble,
-  .animate-tour-step {
+  .animate-tour-step,
+  .animate-card-shimmer {
     animation: none !important;
   }
 }
+
 

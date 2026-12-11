@@ -1,10 +1,12 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowLeft,
   ArrowRight,
   Award,
   CheckCircle2,
   Eye,
+  GripVertical,
   HelpCircle,
   RefreshCw,
   RotateCcw,
@@ -227,7 +229,11 @@ export function PracticeTestModule({ variants }: PracticeTestModuleProps) {
     variants[0]?.id || ''
   );
   const [step, setStep] = useState<TestStep>('single');
+  const [stepDirection, setStepDirection] = useState<1 | -1>(1);
   const [gradeScale, setGradeScale] = useState<GradeScale>('4-10');
+
+  const stageTopRef = useRef<HTMLDivElement | null>(null);
+  const stepTabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
 
   const [singleAnswers, setSingleAnswers] = useState<Record<string, number>>({});
   const [multiAnswers, setMultiAnswers] = useState<Record<string, number[]>>({});
@@ -247,6 +253,23 @@ export function PracticeTestModule({ variants }: PracticeTestModuleProps) {
     Record<string, boolean>
   >({});
 
+  // Unified pointer drag state for diagram labeling (supports mouse + touch)
+  const [dragState, setDragState] = useState<{
+    taskId: string;
+    label: string;
+    clientX: number;
+    clientY: number;
+    hoveredPinId: string | null;
+  } | null>(null);
+  const dragCandidateRef = useRef<{
+    taskId: string;
+    label: string;
+    startX: number;
+    startY: number;
+    active: boolean;
+  } | null>(null);
+  const suppressChipClickRef = useRef(false);
+
   const [attempts, setAttempts] = useState<PracticeAttemptRecord[]>(() =>
     loadSavedAttempts()
   );
@@ -258,6 +281,15 @@ export function PracticeTestModule({ variants }: PracticeTestModuleProps) {
     [allVariants, selectedVariantId]
   );
 
+  const scrollToStageTop = useCallback(() => {
+    requestAnimationFrame(() => {
+      stageTopRef.current?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'start',
+      });
+    });
+  }, []);
+
   const resetCurrentAttempt = () => {
     setSingleAnswers({});
     setMultiAnswers({});
@@ -268,7 +300,9 @@ export function PracticeTestModule({ variants }: PracticeTestModuleProps) {
     setActivePinByTask({});
     setHintVisibleByTask({});
     setSavedForCurrentRun(false);
+    setStepDirection(-1);
     setStep('single');
+    scrollToStageTop();
   };
 
   const handleSelectVariant = (id: string) => {
@@ -295,6 +329,34 @@ export function PracticeTestModule({ variants }: PracticeTestModuleProps) {
     });
   };
 
+  const assignLabelToPin = useCallback(
+    (taskId: string, pinId: string, label: string) => {
+      const task = activeVariant.diagramTasks.find((t) => t.id === taskId);
+      if (!task) return;
+
+      setDiagramAnswers((prev) => {
+        const nextTaskMap = {
+          ...(prev[taskId] || {}),
+          [pinId]: label,
+        };
+        const nextEmptyPin = task.pins.find((p) => !nextTaskMap[p.id]);
+        if (nextEmptyPin) {
+          setActivePinByTask((pPrev) => ({
+            ...pPrev,
+            [taskId]: nextEmptyPin.id,
+          }));
+        } else {
+          setActivePinByTask((pPrev) => ({ ...pPrev, [taskId]: pinId }));
+        }
+        return {
+          ...prev,
+          [taskId]: nextTaskMap,
+        };
+      });
+    },
+    [activeVariant.diagramTasks]
+  );
+
   const assignDiagramLabel = (taskId: string, label: string) => {
     const task = activeVariant.diagramTasks.find((t) => t.id === taskId);
     if (!task) return;
@@ -304,20 +366,7 @@ export function PracticeTestModule({ variants }: PracticeTestModuleProps) {
       task.pins[0]?.id;
     if (!currentPinId) return;
 
-    const nextTaskMap = {
-      ...(diagramAnswers[taskId] || {}),
-      [currentPinId]: label,
-    };
-
-    setDiagramAnswers((prev) => ({
-      ...prev,
-      [taskId]: nextTaskMap,
-    }));
-
-    const nextEmptyPin = task.pins.find((p) => !nextTaskMap[p.id]);
-    if (nextEmptyPin) {
-      setActivePinByTask((prev) => ({ ...prev, [taskId]: nextEmptyPin.id }));
-    }
+    assignLabelToPin(taskId, currentPinId, label);
   };
 
   const clearDiagramPin = (taskId: string, pinId: string) => {
@@ -328,6 +377,111 @@ export function PracticeTestModule({ variants }: PracticeTestModuleProps) {
     });
     setActivePinByTask((prev) => ({ ...prev, [taskId]: pinId }));
   };
+
+  const findDropPinAtPoint = useCallback(
+    (taskId: string, clientX: number, clientY: number): string | null => {
+      const targets = document.querySelectorAll<HTMLElement>(
+        `[data-drop-task="${taskId}"][data-drop-pin]`
+      );
+      let bestPinId: string | null = null;
+      let bestDist = Infinity;
+
+      targets.forEach((el) => {
+        const rect = el.getBoundingClientRect();
+        const pad = el.tagName === 'BUTTON' ? 22 : 6;
+        if (
+          clientX >= rect.left - pad &&
+          clientX <= rect.right + pad &&
+          clientY >= rect.top - pad &&
+          clientY <= rect.bottom + pad
+        ) {
+          const cx = (rect.left + rect.right) / 2;
+          const cy = (rect.top + rect.bottom) / 2;
+          const dist = Math.hypot(clientX - cx, clientY - cy);
+          if (dist < bestDist) {
+            bestDist = dist;
+            bestPinId = el.getAttribute('data-drop-pin');
+          }
+        }
+      });
+
+      return bestPinId;
+    },
+    []
+  );
+
+  const startLabelPointerDrag = (
+    e: React.PointerEvent<HTMLButtonElement>,
+    taskId: string,
+    label: string
+  ) => {
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    dragCandidateRef.current = {
+      taskId,
+      label,
+      startX: e.clientX,
+      startY: e.clientY,
+      active: false,
+    };
+  };
+
+  useEffect(() => {
+    const onPointerMove = (e: PointerEvent) => {
+      const candidate = dragCandidateRef.current;
+      if (!candidate) return;
+      const dist = Math.hypot(
+        e.clientX - candidate.startX,
+        e.clientY - candidate.startY
+      );
+      if (!candidate.active && dist < 7) return;
+
+      candidate.active = true;
+      const hoveredPinId = findDropPinAtPoint(
+        candidate.taskId,
+        e.clientX,
+        e.clientY
+      );
+      setDragState({
+        taskId: candidate.taskId,
+        label: candidate.label,
+        clientX: e.clientX,
+        clientY: e.clientY,
+        hoveredPinId,
+      });
+    };
+
+    const onPointerUp = (e: PointerEvent) => {
+      const candidate = dragCandidateRef.current;
+      if (!candidate) return;
+      dragCandidateRef.current = null;
+
+      if (candidate.active) {
+        suppressChipClickRef.current = true;
+        window.setTimeout(() => {
+          suppressChipClickRef.current = false;
+        }, 80);
+
+        const targetPinId = findDropPinAtPoint(
+          candidate.taskId,
+          e.clientX,
+          e.clientY
+        );
+        if (targetPinId) {
+          assignLabelToPin(candidate.taskId, targetPinId, candidate.label);
+        }
+      }
+      setDragState(null);
+    };
+
+    window.addEventListener('pointermove', onPointerMove, { passive: true });
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerUp);
+    return () => {
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerUp);
+    };
+  }, [assignLabelToPin, findDropPinAtPoint]);
 
   const scores = useMemo(() => {
     // 1. Single Choice (1 pt each)
@@ -444,19 +598,31 @@ export function PracticeTestModule({ variants }: PracticeTestModuleProps) {
 
   const currentStepIdx = STEP_META.findIndex((s) => s.id === step);
 
-  const goNextStep = () => {
-    if (currentStepIdx === STEP_META.length - 2) {
+  const navigateToStep = (nextStep: TestStep) => {
+    const nextIdx = STEP_META.findIndex((s) => s.id === nextStep);
+    setStepDirection(nextIdx >= currentStepIdx ? 1 : -1);
+    if (nextStep === 'result') {
       finalizeAndShowResult();
-      return;
+    } else {
+      setStep(nextStep);
     }
+    scrollToStageTop();
+    stepTabRefs.current[nextStep]?.scrollIntoView({
+      behavior: 'smooth',
+      inline: 'center',
+      block: 'nearest',
+    });
+  };
+
+  const goNextStep = () => {
     if (currentStepIdx < STEP_META.length - 1) {
-      setStep(STEP_META[currentStepIdx + 1].id);
+      navigateToStep(STEP_META[currentStepIdx + 1].id);
     }
   };
 
   const goPrevStep = () => {
     if (currentStepIdx > 0) {
-      setStep(STEP_META[currentStepIdx - 1].id);
+      navigateToStep(STEP_META[currentStepIdx - 1].id);
     }
   };
 
@@ -482,8 +648,8 @@ export function PracticeTestModule({ variants }: PracticeTestModuleProps) {
   return (
     <div className="space-y-6">
       {/* Variant Selection + Endless Generator */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 space-y-4">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-6 space-y-4">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-4">
           <div>
             <p className="text-xs font-semibold text-[#0d9488]">
               Prüfungs-Simulator mit Noten-Auswertung
@@ -494,34 +660,37 @@ export function PracticeTestModule({ variants }: PracticeTestModuleProps) {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <button
+            <motion.button
               type="button"
+              whileTap={{ scale: 0.97 }}
               onClick={handleGenerateNewMix}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0d9488] hover:bg-[#0f766e] text-white text-xs font-semibold cursor-pointer whitespace-nowrap transition-colors"
+              className="inline-flex items-center justify-center gap-1.5 px-4 min-h-[44px] rounded-xl bg-[#0d9488] hover:bg-[#0f766e] text-white text-xs font-semibold cursor-pointer whitespace-nowrap transition-colors"
             >
               <RefreshCw className="w-3.5 h-3.5" />
               <span>Neuen Zufalls-Probetest mischen</span>
-            </button>
-            <button
+            </motion.button>
+            <motion.button
               type="button"
+              whileTap={{ scale: 0.97 }}
               onClick={resetCurrentAttempt}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 min-h-[44px] rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer whitespace-nowrap"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>Test neu starten</span>
-            </button>
+            </motion.button>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+        <div className="flex overflow-x-auto no-scrollbar md:grid md:grid-cols-3 gap-3 -mx-1 px-1 md:mx-0 md:px-0">
           {allVariants.map((variant) => {
             const active = variant.id === activeVariant.id;
             return (
-              <button
+              <motion.button
                 key={variant.id}
                 type="button"
+                whileTap={{ scale: 0.98 }}
                 onClick={() => handleSelectVariant(variant.id)}
-                className={`text-left rounded-xl p-4 border transition-all cursor-pointer ${
+                className={`min-w-[260px] md:min-w-0 text-left rounded-xl p-3.5 sm:p-4 border transition-colors cursor-pointer shrink-0 ${
                   active
                     ? 'bg-[#0b2545] text-white border-[#0b2545] shadow-xs'
                     : 'bg-slate-50 text-[#0b2545] border-slate-200 hover:border-[#0d9488]'
@@ -546,14 +715,15 @@ export function PracticeTestModule({ variants }: PracticeTestModuleProps) {
                 >
                   {variant.subtitle}
                 </p>
-              </button>
+              </motion.button>
             );
           })}
         </div>
 
-        {/* Comfort-Step Test Progress Rail */}
+        {/* Comfort-Step Test Progress Rail (Auto-scroll anchor when changing steps) */}
         <div
-          className="flex overflow-x-auto no-scrollbar sm:grid sm:grid-cols-5 gap-2 pt-3 border-t border-slate-100 -mx-1 px-1 sm:mx-0 sm:px-0"
+          ref={stageTopRef}
+          className="scroll-mt-16 md:scroll-mt-32 flex overflow-x-auto no-scrollbar sm:grid sm:grid-cols-5 gap-2 pt-3 border-t border-slate-100 -mx-1 px-1 sm:mx-0 sm:px-0"
           role="tablist"
           aria-label="Test-Abschnitte"
         >
@@ -571,17 +741,19 @@ export function PracticeTestModule({ variants }: PracticeTestModuleProps) {
                 : `${scores.percent}%`;
 
             return (
-              <button
+              <motion.button
                 key={s.id}
+                ref={(el) => {
+                  stepTabRefs.current[s.id] = el;
+                }}
                 type="button"
                 role="tab"
                 aria-selected={active}
-                onClick={() =>
-                  s.id === 'result' ? finalizeAndShowResult() : setStep(s.id)
-                }
+                whileTap={{ scale: 0.97 }}
+                onClick={() => navigateToStep(s.id)}
                 className={`px-3 min-h-[44px] rounded-xl border text-left transition-colors cursor-pointer shrink-0 whitespace-nowrap ${
                   active
-                    ? 'bg-emerald-50 border-[#0d9488] text-[#0b2545]'
+                    ? 'bg-emerald-50 border-[#0d9488] text-[#0b2545] shadow-xs'
                     : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
                 }`}
               >
@@ -589,11 +761,23 @@ export function PracticeTestModule({ variants }: PracticeTestModuleProps) {
                   <span>{s.label}</span>
                   <span>{countLabel}</span>
                 </div>
-              </button>
+              </motion.button>
             );
           })}
         </div>
       </div>
+
+      {/* Animated Horizontal Slide Stage for All Test Parts */}
+      <div className="overflow-x-hidden">
+        <AnimatePresence mode="wait" custom={stepDirection}>
+          <motion.div
+            key={step}
+            custom={stepDirection}
+            initial={{ opacity: 0, x: stepDirection * 56 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: -stepDirection * 56 }}
+            transition={{ duration: 0.26, ease: [0.16, 1, 0.3, 1] }}
+          >
 
       {/* STEP 1: Single Choice (10 questions) */}
       {step === 'single' && (
@@ -630,29 +814,36 @@ export function PracticeTestModule({ variants }: PracticeTestModuleProps) {
                   {q.options.map((opt, optIdx) => {
                     const isPicked = selected === optIdx;
                     return (
-                      <button
+                      <motion.button
                         key={optIdx}
                         type="button"
+                        whileTap={{ scale: 0.97 }}
+                        animate={{
+                          scale: isPicked ? [0.97, 1.015, 1] : 1,
+                        }}
+                        transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
                         onClick={() =>
                           setSingleAnswers((prev) => ({ ...prev, [q.id]: optIdx }))
                         }
-                        className={`text-left px-4 py-3 min-h-[48px] rounded-xl border text-sm font-medium transition-colors cursor-pointer flex items-center gap-3 ${
+                        className={`text-left px-3.5 sm:px-4 py-3 min-h-[48px] rounded-xl border text-sm font-medium transition-colors cursor-pointer flex items-center gap-3 ${
                           isPicked
-                            ? 'bg-[#0b2545] text-white border-[#0b2545]'
+                            ? 'bg-[#0b2545] text-white border-[#0b2545] shadow-sm ring-2 ring-[#0d9488]/30'
                             : 'bg-slate-50/70 text-slate-800 border-slate-200 hover:border-[#0d9488] hover:bg-white'
                         }`}
                       >
-                        <span
-                          className={`w-6 h-6 rounded-full border text-xs font-mono font-bold flex items-center justify-center shrink-0 ${
+                        <motion.span
+                          animate={{ scale: isPicked ? [0.85, 1.12, 1] : 1 }}
+                          transition={{ duration: 0.22 }}
+                          className={`w-7 h-7 rounded-full border text-xs font-mono font-bold flex items-center justify-center shrink-0 transition-colors ${
                             isPicked
                               ? 'bg-[#0d9488] border-[#0d9488] text-white'
                               : 'bg-white border-slate-300 text-slate-600'
                           }`}
                         >
                           {String.fromCharCode(65 + optIdx)}
-                        </span>
-                        <span>{opt}</span>
-                      </button>
+                        </motion.span>
+                        <span className="leading-snug">{opt}</span>
+                      </motion.button>
                     );
                   })}
                 </div>
@@ -665,7 +856,7 @@ export function PracticeTestModule({ variants }: PracticeTestModuleProps) {
       {/* STEP 2: Multiple Answer (10 questions) */}
       {step === 'multi' && (
         <div className="space-y-4">
-          <div className="bg-white border border-slate-200 rounded-2xl p-5">
+          <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5">
             <h4 className="font-display text-lg font-bold text-[#0b2545]">
               Teil 2 · Multiple Answer ({activeVariant.multipleAnswer.length} Fragen)
             </h4>
@@ -679,7 +870,7 @@ export function PracticeTestModule({ variants }: PracticeTestModuleProps) {
             return (
               <article
                 key={q.id}
-                className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 space-y-3"
+                className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-6 space-y-3"
               >
                 <div className="flex items-start justify-between gap-3">
                   <h5 className="font-display font-bold text-base text-[#0b2545]">
@@ -697,27 +888,34 @@ export function PracticeTestModule({ variants }: PracticeTestModuleProps) {
                   {q.options.map((opt, optIdx) => {
                     const isChecked = chosen.includes(optIdx);
                     return (
-                      <button
+                      <motion.button
                         key={optIdx}
                         type="button"
+                        whileTap={{ scale: 0.97 }}
+                        animate={{
+                          scale: isChecked ? [0.97, 1.015, 1] : 1,
+                        }}
+                        transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
                         onClick={() => toggleMultiOption(q.id, optIdx)}
-                        className={`text-left px-4 py-3 min-h-[48px] rounded-xl border text-sm font-medium transition-colors cursor-pointer flex items-center gap-3 ${
+                        className={`text-left px-3.5 sm:px-4 py-3 min-h-[48px] rounded-xl border text-sm font-medium transition-colors cursor-pointer flex items-center gap-3 ${
                           isChecked
-                            ? 'bg-emerald-50 text-[#0b2545] border-[#0d9488]'
+                            ? 'bg-emerald-50 text-[#0b2545] border-[#0d9488] shadow-xs ring-2 ring-[#0d9488]/20'
                             : 'bg-slate-50/70 text-slate-800 border-slate-200 hover:border-[#0d9488] hover:bg-white'
                         }`}
                       >
-                        <span
-                          className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 text-xs font-bold ${
+                        <motion.span
+                          animate={{ scale: isChecked ? [0.8, 1.15, 1] : 1 }}
+                          transition={{ duration: 0.2 }}
+                          className={`w-6 h-6 rounded-md border flex items-center justify-center shrink-0 text-xs font-bold transition-colors ${
                             isChecked
                               ? 'bg-[#0d9488] border-[#0d9488] text-white'
                               : 'bg-white border-slate-300 text-transparent'
                           }`}
                         >
                           ✓
-                        </span>
-                        <span>{opt}</span>
-                      </button>
+                        </motion.span>
+                        <span className="leading-snug">{opt}</span>
+                      </motion.button>
                     );
                   })}
                 </div>
@@ -777,12 +975,13 @@ export function PracticeTestModule({ variants }: PracticeTestModuleProps) {
                 />
 
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <button
+                  <motion.button
                     type="button"
+                    whileTap={{ scale: 0.97 }}
                     onClick={() =>
                       setOpenChecked((prev) => ({ ...prev, [q.id]: !isChecked }))
                     }
-                    className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-[#0b2545] cursor-pointer"
+                    className="inline-flex items-center gap-2 px-4 min-h-[44px] rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-[#0b2545] cursor-pointer"
                   >
                     <Eye className="w-4 h-4 text-[#0d9488]" />
                     <span>
@@ -790,7 +989,7 @@ export function PracticeTestModule({ variants }: PracticeTestModuleProps) {
                         ? 'Korrektur ausblenden'
                         : 'Antwort automatisch prüfen & Musterlösung zeigen'}
                     </span>
-                  </button>
+                  </motion.button>
 
                   {isChecked && (
                     <span className="font-mono text-xs font-bold text-[#0b2545] tabular-nums">
@@ -799,8 +998,15 @@ export function PracticeTestModule({ variants }: PracticeTestModuleProps) {
                   )}
                 </div>
 
-                {isChecked && (
-                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-3">
+                <AnimatePresence initial={false}>
+                  {isChecked && (
+                    <motion.div
+                      initial={{ opacity: 0, y: -6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -6 }}
+                      transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+                      className="rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-3"
+                    >
                     <div>
                       <div className="text-xs font-bold text-[#0b2545] mb-2">
                         Automatischer Kriterien-Abgleich:
@@ -870,23 +1076,24 @@ export function PracticeTestModule({ variants }: PracticeTestModuleProps) {
                         </span>
                       </div>
                     </div>
-                  </div>
-                )}
+                  </motion.div>
+                  )}
+                </AnimatePresence>
               </article>
             );
           })}
         </div>
       )}
 
-      {/* STEP 4: Interactive Diagram Labeling */}
+      {/* STEP 4: Interactive Diagram Labeling (Tap OR Drag-and-Drop onto Pins) */}
       {step === 'diagram' && (
         <div className="space-y-6">
-          <div className="bg-white border border-slate-200 rounded-2xl p-5">
+          <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5">
             <h4 className="font-display text-lg font-bold text-[#0b2545]">
               Teil 4 · Bilder &amp; Anatomie-Grafiken beschriften
             </h4>
             <p className="text-sm text-slate-600 mt-0.5">
-              Wähle einen nummerierten Punkt auf der Grafik (oder lass ihn automatisch weiterspringen) und klicke rechts auf den passenden Fachbegriff.
+              Ziehe einen Begriff direkt auf eine Nummer (1–8) auf dem Knochen — oder tippe erst auf einen Punkt und wähle dann den Fachbegriff aus.
             </p>
           </div>
 
@@ -897,11 +1104,13 @@ export function PracticeTestModule({ variants }: PracticeTestModuleProps) {
             const activePin =
               task.pins.find((p) => p.id === activePinId) || task.pins[0];
             const showHint = Boolean(hintVisibleByTask[task.id]);
+            const taskHoveredPinId =
+              dragState?.taskId === task.id ? dragState.hoveredPinId : null;
 
             return (
               <div
                 key={task.id}
-                className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 space-y-5"
+                className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-6 space-y-5"
               >
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
                   <div>
@@ -920,19 +1129,20 @@ export function PracticeTestModule({ variants }: PracticeTestModuleProps) {
                         [task.id]: !showHint,
                       }))
                     }
-                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-[#0b2545] cursor-pointer shrink-0"
+                    className="inline-flex items-center justify-center gap-1.5 px-3.5 min-h-[44px] rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-[#0b2545] cursor-pointer shrink-0 self-start sm:self-auto"
                   >
                     <HelpCircle className="w-3.5 h-3.5 text-[#0d9488]" />
                     <span>{showHint ? 'Hinweis ausblenden' : 'Tipp anzeigen'}</span>
                   </button>
                 </div>
 
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-start">
                   <div className="lg:col-span-7">
                     <BoneDiagramCanvas
                       task={task}
                       answers={taskAnswers}
                       activePinId={activePinId}
+                      hoveredPinId={taskHoveredPinId}
                       onSelectPin={(pinId) =>
                         setActivePinByTask((prev) => ({ ...prev, [task.id]: pinId }))
                       }
@@ -942,14 +1152,14 @@ export function PracticeTestModule({ variants }: PracticeTestModuleProps) {
 
                   <div className="lg:col-span-5 space-y-4">
                     {activePin && (
-                      <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                      <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 sm:p-4">
                         <div className="text-xs font-semibold text-[#0d9488]">
                           Aktiver Punkt: Nummer {activePin.number}
                         </div>
                         <div className="text-sm font-bold text-[#0b2545] mt-1">
                           {taskAnswers[activePin.id]
                             ? `Gewählt: ${taskAnswers[activePin.id]}`
-                            : 'Bitte rechts einen Fachbegriff zuordnen'}
+                            : 'Begriff anklicken oder direkt auf eine Nummer ziehen'}
                         </div>
                         {showHint && (
                           <p className="text-xs text-slate-600 mt-1.5">
@@ -961,26 +1171,45 @@ export function PracticeTestModule({ variants }: PracticeTestModuleProps) {
 
                     <div>
                       <div className="text-xs font-semibold text-slate-500 mb-2">
-                        Begriffe zum Anklicken:
+                        Begriffe (Antippen oder Ziehen):
                       </div>
                       <div className="flex flex-wrap gap-2">
                         {task.labelPool.map((label) => {
                           const usedByPin = task.pins.find(
                             (p) => taskAnswers[p.id] === label
                           );
+                          const isBeingDragged =
+                            dragState?.taskId === task.id &&
+                            dragState.label === label;
                           return (
-                            <button
+                            <motion.button
                               key={label}
                               type="button"
-                              onClick={() => assignDiagramLabel(task.id, label)}
-                              className={`px-3.5 min-h-[44px] rounded-xl border text-xs font-semibold transition-colors cursor-pointer ${
-                                usedByPin
-                                  ? 'bg-[#0b2545] text-white border-[#0b2545]'
+                              whileTap={{ scale: 0.96 }}
+                              onPointerDown={(e) =>
+                                startLabelPointerDrag(e, task.id, label)
+                              }
+                              onClick={() => {
+                                if (suppressChipClickRef.current) return;
+                                assignDiagramLabel(task.id, label);
+                              }}
+                              className={`touch-none select-none inline-flex items-center gap-1.5 px-3 sm:px-3.5 min-h-[44px] rounded-xl border text-xs font-semibold transition-colors cursor-grab active:cursor-grabbing ${
+                                isBeingDragged
+                                  ? 'opacity-45 border-dashed border-[#0d9488] bg-emerald-50 text-[#0b2545]'
+                                  : usedByPin
+                                  ? 'bg-[#0b2545] text-white border-[#0b2545] shadow-xs'
                                   : 'bg-white text-slate-800 border-slate-200 hover:border-[#0d9488] hover:bg-emerald-50/40'
                               }`}
                             >
-                              {usedByPin ? `${usedByPin.number}. ${label}` : label}
-                            </button>
+                              <GripVertical
+                                className={`w-3.5 h-3.5 shrink-0 ${
+                                  usedByPin ? 'text-white/60' : 'text-slate-400'
+                                }`}
+                              />
+                              <span>
+                                {usedByPin ? `${usedByPin.number}. ${label}` : label}
+                              </span>
+                            </motion.button>
                           );
                         })}
                       </div>
@@ -988,14 +1217,21 @@ export function PracticeTestModule({ variants }: PracticeTestModuleProps) {
 
                     <div className="pt-2 border-t border-slate-100 space-y-1.5">
                       <div className="text-xs font-semibold text-slate-500">
-                        Aktuelle Zuordnung:
+                        Aktuelle Zuordnung (auch als Ablagefläche):
                       </div>
                       {task.pins.map((pin) => {
                         const assigned = taskAnswers[pin.id];
+                        const isDropRow = taskHoveredPinId === pin.id;
                         return (
                           <div
                             key={pin.id}
-                            className="flex items-center justify-between gap-2 text-xs py-1 px-2 rounded-lg hover:bg-slate-50"
+                            data-drop-task={task.id}
+                            data-drop-pin={pin.id}
+                            className={`flex items-center justify-between gap-2 text-xs py-1.5 px-2.5 rounded-xl border transition-colors ${
+                              isDropRow
+                                ? 'bg-emerald-50 border-[#0d9488]'
+                                : 'border-transparent hover:bg-slate-50'
+                            }`}
                           >
                             <button
                               type="button"
@@ -1005,20 +1241,22 @@ export function PracticeTestModule({ variants }: PracticeTestModuleProps) {
                                   [task.id]: pin.id,
                                 }))
                               }
-                              className="text-left flex-1 font-medium text-slate-700 cursor-pointer truncate"
+                              className="text-left flex-1 min-h-[36px] font-medium text-slate-700 cursor-pointer truncate flex items-center"
                             >
                               <span className="font-mono font-bold text-[#0b2545] mr-2">
                                 {pin.number}.
                               </span>
-                              {assigned || (
-                                <span className="text-slate-400">noch offen</span>
-                              )}
+                              <span className="truncate">
+                                {assigned || (
+                                  <span className="text-slate-400">noch offen</span>
+                                )}
+                              </span>
                             </button>
                             {assigned && (
                               <button
                                 type="button"
                                 onClick={() => clearDiagramPin(task.id, pin.id)}
-                                className="text-slate-400 hover:text-red-600 font-semibold cursor-pointer"
+                                className="px-2 min-h-[36px] text-slate-500 hover:text-red-600 font-semibold cursor-pointer shrink-0"
                               >
                                 Leeren
                               </button>
@@ -1040,9 +1278,9 @@ export function PracticeTestModule({ variants }: PracticeTestModuleProps) {
         <div className="space-y-6">
           {/* Mascot Grade Banner */}
           <div className={`rounded-2xl border p-6 sm:p-8 ${gradeInfo.toneClass}`}>
-            <div className="flex flex-col md:flex-row items-center md:items-start gap-6">
-              <div className="w-28 h-28 rounded-2xl bg-white border border-slate-200 p-2 flex items-center justify-center shrink-0 shadow-xs">
-                <MascotAvatar mood={gradeInfo.mood} className="w-24 h-24" />
+            <div className="flex flex-col md:flex-row items-center gap-5 sm:gap-6">
+              <div className="w-24 h-28 sm:w-28 sm:h-32 shrink-0 flex items-center justify-center drop-shadow-[0_10px_16px_rgba(11,37,69,0.2)] animate-mascot-float">
+                <MascotAvatar mood={gradeInfo.mood} className="w-full h-full" />
               </div>
 
               <div className="flex-1 space-y-3 text-center md:text-left">
@@ -1347,27 +1585,46 @@ export function PracticeTestModule({ variants }: PracticeTestModuleProps) {
         </div>
       )}
 
+          </motion.div>
+        </AnimatePresence>
+      </div>
+
+      {/* Floating Drag Pill during Diagram Labeling */}
+      {dragState && (
+        <div
+          style={{
+            left: dragState.clientX,
+            top: dragState.clientY,
+          }}
+          className="fixed z-[80] -translate-x-1/2 -translate-y-1/2 pointer-events-none px-4 py-2.5 rounded-xl bg-[#0b2545] text-white text-xs font-bold shadow-xl border-2 border-[#0d9488] whitespace-nowrap"
+        >
+          {dragState.label}
+        </div>
+      )}
+
       {/* Comfort-Step Bottom Navigation Bar inside Practice Test */}
       <div className="bg-white border border-slate-200 rounded-2xl p-3.5 sm:p-4 grid grid-cols-2 sm:flex sm:flex-wrap items-center justify-between gap-2.5 sm:gap-3">
-        <button
+        <motion.button
           type="button"
+          whileTap={{ scale: 0.97 }}
           onClick={goPrevStep}
           disabled={currentStepIdx === 0}
-          className="inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-4 min-h-[44px] rounded-xl border border-slate-200 bg-white text-xs sm:text-sm font-semibold text-[#0b2545] hover:bg-slate-50 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+          className="inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-4 min-h-[46px] rounded-xl border border-slate-200 bg-white text-xs sm:text-sm font-semibold text-[#0b2545] hover:bg-slate-50 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
         >
           <ArrowLeft className="w-4 h-4 shrink-0" />
           <span className="truncate">Zurück</span>
-        </button>
+        </motion.button>
 
         <span className="hidden sm:inline text-xs font-mono text-slate-500 tabular-nums">
           Test-Schritt {currentStepIdx + 1} von {STEP_META.length}
         </span>
 
         {step !== 'result' ? (
-          <button
+          <motion.button
             type="button"
+            whileTap={{ scale: 0.97 }}
             onClick={goNextStep}
-            className="inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-5 min-h-[44px] rounded-xl bg-[#0b2545] hover:bg-[#133868] text-white text-xs sm:text-sm font-semibold cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-5 min-h-[46px] rounded-xl bg-[#0b2545] hover:bg-[#133868] text-white text-xs sm:text-sm font-semibold cursor-pointer shadow-xs"
           >
             <span className="truncate">
               {currentStepIdx === STEP_META.length - 2
@@ -1375,16 +1632,17 @@ export function PracticeTestModule({ variants }: PracticeTestModuleProps) {
                 : 'Nächster Schritt'}
             </span>
             <ArrowRight className="w-4 h-4 shrink-0" />
-          </button>
+          </motion.button>
         ) : (
-          <button
+          <motion.button
             type="button"
+            whileTap={{ scale: 0.97 }}
             onClick={handleGenerateNewMix}
-            className="inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-5 min-h-[44px] rounded-xl bg-[#0d9488] hover:bg-[#0f766e] text-white text-xs sm:text-sm font-semibold cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-5 min-h-[46px] rounded-xl bg-[#0d9488] hover:bg-[#0f766e] text-white text-xs sm:text-sm font-semibold cursor-pointer shadow-xs"
           >
             <RefreshCw className="w-4 h-4 shrink-0" />
             <span className="truncate">Neuer Mix</span>
-          </button>
+          </motion.button>
         )}
       </div>
     </div>

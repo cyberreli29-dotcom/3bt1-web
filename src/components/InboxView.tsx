@@ -68,8 +68,8 @@ export function InboxView({
         </div>
       ) : filtered.length === 0 ? (
         <div className="bg-white border-2 border-dashed border-[#d8e6df] rounded-2xl p-10 text-center">
-          <div className="w-20 h-20 mx-auto mb-3">
-            <MascotAvatar mood="neutral" className="w-20 h-20 mx-auto" />
+          <div className="w-20 h-24 mx-auto mb-3 flex items-center justify-center drop-shadow-[0_8px_14px_rgba(11,37,69,0.16)] animate-mascot-float">
+            <MascotAvatar mood="neutral" className="w-full h-full" />
           </div>
           <h3 className="text-lg font-bold text-[#0b2545] mb-1">
             Keine eingegangenen Spenden

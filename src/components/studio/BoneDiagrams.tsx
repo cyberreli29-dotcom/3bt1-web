@@ -1,4 +1,5 @@
 import React from 'react';
+import { motion } from 'motion/react';
 import { CheckCircle2, XCircle } from 'lucide-react';
 import type { DiagramLabelTask } from '../../types';
 
@@ -6,6 +7,7 @@ interface BoneDiagramsProps {
   task: DiagramLabelTask;
   answers: Record<string, string>;
   activePinId: string | null;
+  hoveredPinId?: string | null;
   onSelectPin: (pinId: string) => void;
   showResults: boolean;
 }
@@ -14,6 +16,7 @@ export function BoneDiagramCanvas({
   task,
   answers,
   activePinId,
+  hoveredPinId = null,
   onSelectPin,
   showResults,
 }: BoneDiagramsProps) {
@@ -329,6 +332,7 @@ export function BoneDiagramCanvas({
       {task.pins.map((pin) => {
         const assigned = answers[pin.id];
         const isActive = activePinId === pin.id;
+        const isHoveredDrop = hoveredPinId === pin.id;
         const isCorrect = assigned === pin.correctLabel;
 
         let markerStyle =
@@ -337,6 +341,9 @@ export function BoneDiagramCanvas({
           markerStyle = isCorrect
             ? 'bg-emerald-600 text-white border-white'
             : 'bg-red-600 text-white border-white';
+        } else if (isHoveredDrop) {
+          markerStyle =
+            'bg-[#0d9488] text-white border-white ring-4 ring-emerald-400/60 scale-125 shadow-lg';
         } else if (isActive) {
           markerStyle =
             'bg-[#0d9488] text-white border-white ring-4 ring-[#0d9488]/30 scale-110';
@@ -345,13 +352,19 @@ export function BoneDiagramCanvas({
         }
 
         return (
-          <button
-            key={pin.id}
+          <motion.button
+            key={`${pin.id}-${assigned || 'empty'}`}
             type="button"
+            data-drop-task={task.id}
+            data-drop-pin={pin.id}
             onClick={() => onSelectPin(pin.id)}
+            initial={assigned && !showResults ? { scale: 1.25 } : false}
+            animate={{ scale: isHoveredDrop ? 1.25 : isActive ? 1.1 : 1 }}
+            whileTap={{ scale: 0.94 }}
+            transition={{ type: 'spring', stiffness: 420, damping: 22 }}
             style={{ left: `${pin.x}%`, top: `${pin.y}%` }}
             aria-label={`Punkt ${pin.number}${assigned ? `: ${assigned}` : ''}`}
-            className={`absolute -translate-x-1/2 -translate-y-1/2 w-9 h-9 sm:w-10 sm:h-10 rounded-full border-2 font-mono text-xs sm:text-sm font-bold shadow-md flex items-center justify-center transition-transform cursor-pointer ${markerStyle}`}
+            className={`absolute -translate-x-1/2 -translate-y-1/2 w-9 h-9 sm:w-10 sm:h-10 rounded-full border-2 font-mono text-xs sm:text-sm font-bold shadow-md flex items-center justify-center cursor-pointer transition-colors ${markerStyle}`}
           >
             {showResults ? (
               isCorrect ? (
@@ -362,7 +375,7 @@ export function BoneDiagramCanvas({
             ) : (
               pin.number
             )}
-          </button>
+          </motion.button>
         );
       })}
     </div>
