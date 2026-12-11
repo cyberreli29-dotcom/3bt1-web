@@ -14,6 +14,8 @@ interface ProfileViewProps {
   profile: PublicProfile;
   email: string;
   isAdmin: boolean;
+  isEarlyAccess?: boolean;
+  onRequestLogin?: () => void;
   onSaveProfile: (username: string, avatar: AvatarConfig) => Promise<void>;
 }
 
@@ -30,6 +32,8 @@ export function ProfileView({
   profile,
   email,
   isAdmin,
+  isEarlyAccess = false,
+  onRequestLogin,
   onSaveProfile,
 }: ProfileViewProps) {
   const [username, setUsername] = useState(profile.username);
@@ -248,15 +252,32 @@ export function ProfileView({
             </div>
           </div>
 
-          <button
-            type="button"
-            id="profile-save-btn"
-            disabled={saving}
-            onClick={handleSave}
-            className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-[#0b2545] via-[#0d9488] to-[#16a34a] text-white font-semibold text-sm sm:text-base cursor-pointer hover:opacity-95 disabled:opacity-60"
-          >
-            {saving ? 'Speichern...' : 'Profil & Charakter speichern'}
-          </button>
+          {isEarlyAccess ? (
+            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <p className="text-xs sm:text-sm text-slate-600">
+                Du bist im <strong>Early-Access ohne Account</strong>. Zum dauerhaften Speichern deines Avatars melde dich einfach kurz an.
+              </p>
+              {onRequestLogin && (
+                <button
+                  type="button"
+                  onClick={onRequestLogin}
+                  className="inline-flex items-center justify-center min-h-[44px] px-4 rounded-xl bg-[#0b2545] hover:bg-[#133868] text-white text-xs sm:text-sm font-semibold cursor-pointer shrink-0 whitespace-nowrap"
+                >
+                  Jetzt anmelden
+                </button>
+              )}
+            </div>
+          ) : (
+            <button
+              type="button"
+              id="profile-save-btn"
+              disabled={saving}
+              onClick={handleSave}
+              className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-[#0b2545] via-[#0d9488] to-[#16a34a] text-white font-semibold text-sm sm:text-base cursor-pointer hover:opacity-95 disabled:opacity-60"
+            >
+              {saving ? 'Speichern...' : 'Profil & Charakter speichern'}
+            </button>
+          )}
         </div>
       </div>
     </section>

@@ -50,7 +50,7 @@ import type { StudioStepId } from './studio/LearningUnitStudio';
 const DASH_TOUR_SEEN_PREFIX = '3bt1_tour_dash_seen_';
 
 export function Dashboard() {
-  const { user, profile, isAdmin, logout, reloadProfile } = useAuth();
+  const { user, isEarlyAccess, profile, isAdmin, logout, reloadProfile } = useAuth();
 
   const [activeView, setActiveView] = useState<MainView>('tests');
   const [tests, setTests] = useState<TestItem[]>([]);
@@ -74,6 +74,11 @@ export function Dashboard() {
   }, []);
 
   const loadTests = useCallback(async () => {
+    if (!user) {
+      setTests(CURATED_TESTS);
+      setTestsLoading(false);
+      return;
+    }
     setTestsLoading(true);
     try {
       const remote = await fetchClassTests();
@@ -92,10 +97,14 @@ export function Dashboard() {
     } finally {
       setTestsLoading(false);
     }
-  }, []);
+  }, [user]);
 
   const loadDonations = useCallback(async () => {
-    if (!user) return;
+    if (!user) {
+      setDonations([]);
+      setDonationsLoading(false);
+      return;
+    }
     setDonationsLoading(true);
     try {
       const items = await fetchDonations(user.uid, isAdmin);
@@ -108,7 +117,7 @@ export function Dashboard() {
   }, [user, isAdmin]);
 
   const loadAdminUsers = useCallback(async () => {
-    if (!isAdmin) return;
+    if (!isAdmin || !user) return;
     setUsersLoading(true);
     setLogsLoading(true);
     try {
@@ -124,23 +133,24 @@ export function Dashboard() {
       setUsersLoading(false);
       setLogsLoading(false);
     }
-  }, [isAdmin]);
+  }, [isAdmin, user]);
 
   useEffect(() => {
     void loadTests();
     void loadDonations();
-    if (isAdmin) {
+    if (isAdmin && user) {
       void loadAdminUsers();
     }
-  }, [loadTests, loadDonations, loadAdminUsers, isAdmin]);
+  }, [loadTests, loadDonations, loadAdminUsers, isAdmin, user]);
 
   // Auto-start dashboard tutorial immediately on first login on this device
   useEffect(() => {
-    if (!user || !profile) return;
+    if ((!user && !isEarlyAccess) || !profile) return;
     const params = new URLSearchParams(window.location.search);
     if (params.get('autostart') === '1') return;
 
-    const seenKey = `${DASH_TOUR_SEEN_PREFIX}${user.uid}`;
+    const tourKeyId = user?.uid || 'early-access';
+    const seenKey = `${DASH_TOUR_SEEN_PREFIX}${tourKeyId}`;
     if (localStorage.getItem(seenKey) === '1') return;
 
     const frame = window.requestAnimationFrame(() => {
@@ -148,7 +158,7 @@ export function Dashboard() {
     });
 
     return () => window.cancelAnimationFrame(frame);
-  }, [user, profile]);
+  }, [user, isEarlyAccess, profile]);
 
   useEffect(() => {
     if (!lightboxSrc) return;
@@ -240,10 +250,11 @@ export function Dashboard() {
     return base;
   }, [profile?.username, isAdmin]);
 
-  if (!user || !profile) return null;
+  if ((!user && !isEarlyAccess) || !profile) return null;
 
   const closeDashboardTour = () => {
-    localStorage.setItem(`${DASH_TOUR_SEEN_PREFIX}${user.uid}`, '1');
+    const tourKeyId = user?.uid || 'early-access';
+    localStorage.setItem(`${DASH_TOUR_SEEN_PREFIX}${tourKeyId}`, '1');
     setTourActive(false);
   };
 
@@ -253,6 +264,9 @@ export function Dashboard() {
     note: string;
     images: string[];
   }) => {
+    if (!user) {
+      throw new Error('Für das Einreichen von Mitschriften wird ein Account benötigt.');
+    }
     setActionError(null);
     await createDonation(user.uid, profile.username, payload);
     void logActivity({
@@ -266,6 +280,7 @@ export function Dashboard() {
   };
 
   const handleDeleteDonation = async (donationId: string) => {
+    if (!user) return;
     setActionError(null);
     try {
       await deleteDonation(donationId);
@@ -279,6 +294,9 @@ export function Dashboard() {
     newUsername: string,
     avatar: AvatarConfig
   ) => {
+    if (!user) {
+      throw new Error('Zum dauerhaften Speichern wird ein Account benötigt.');
+    }
     setActionError(null);
     await updateOwnProfile(user.uid, newUsername, avatar);
     void logActivity({
@@ -301,6 +319,7 @@ export function Dashboard() {
     titleGlow: GlowStyleId,
     makeAdmin: boolean
   ) => {
+    if (!isAdmin || !user) return;
     setActionError(null);
     await adminUpdateUserProfile(targetUid, username, titleText, titleGlow);
     await adminSetRole(targetUid, makeAdmin, user.uid);
@@ -327,6 +346,7 @@ export function Dashboard() {
     timeoutMinutes: number | null,
     reason: string
   ) => {
+    if (!isAdmin || !user) return;
     setActionError(null);
     await adminModerateUser(targetUid, status, timeoutMinutes, reason);
     const eventType =
@@ -412,12 +432,14 @@ export function Dashboard() {
             <button
               type="button"
               onClick={logout}
-              aria-label="Abmelden"
-              title="Abmelden"
+              aria-label={isEarlyAccess ? 'Zur Anmeldung' : 'Abmelden'}
+              title={isEarlyAccess ? 'Zur Anmeldung' : 'Abmelden'}
               className="inline-flex items-center justify-center gap-1.5 min-w-[44px] min-h-[44px] sm:min-h-0 px-2.5 sm:py-2 rounded-xl border border-slate-200 text-slate-600 hover:text-red-600 hover:bg-red-50 hover:border-red-200 transition-colors cursor-pointer shrink-0 text-xs font-semibold"
             >
               <LogOut className="w-4 h-4" />
-              <span className="hidden md:inline">Abmelden</span>
+              <span className="hidden md:inline">
+                {isEarlyAccess ? 'Anmelden' : 'Abmelden'}
+              </span>
             </button>
           </div>
         </div>
@@ -531,6 +553,8 @@ export function Dashboard() {
         {activeView === 'donate' && (
           <DonateView
             ownDonations={ownDonations}
+            isEarlyAccess={isEarlyAccess}
+            onRequestLogin={logout}
             onSubmitDonation={handleSubmitDonation}
             onDeleteOwnDonation={handleDeleteDonation}
             onOpenLightbox={setLightboxSrc}
@@ -540,13 +564,15 @@ export function Dashboard() {
         {activeView === 'profile' && (
           <ProfileView
             profile={profile}
-            email={user.email || ''}
+            email={user?.email || 'Early-Access (ohne Account)'}
             isAdmin={isAdmin}
+            isEarlyAccess={isEarlyAccess}
+            onRequestLogin={logout}
             onSaveProfile={handleSaveOwnProfile}
           />
         )}
 
-        {activeView === 'inbox' && isAdmin && (
+        {activeView === 'inbox' && isAdmin && user && (
           <InboxView
             donations={donations}
             loading={donationsLoading}
@@ -555,7 +581,7 @@ export function Dashboard() {
           />
         )}
 
-        {activeView === 'users' && isAdmin && (
+        {activeView === 'users' && isAdmin && user && (
           <UsersAdminView
             users={adminUsers}
             loading={usersLoading}

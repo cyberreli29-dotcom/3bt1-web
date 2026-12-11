@@ -17,8 +17,16 @@ import type { TourStep } from './types';
 const LOGIN_TOUR_SEEN_KEY = '3bt1_tour_login_seen';
 
 function AppShell() {
-  const { authReady, user, isVerified, isAdmin, profile, sanction, logout } =
-    useAuth();
+  const {
+    authReady,
+    user,
+    isEarlyAccess,
+    isVerified,
+    isAdmin,
+    profile,
+    sanction,
+    logout,
+  } = useAuth();
   const [loginTourActive, setLoginTourActive] = useState(false);
   const [authMode, setAuthMode] = useState<AuthMode>('login');
   const [tourJump, setTourJump] = useState<{ index: number; key: number } | null>(
@@ -28,7 +36,7 @@ function AppShell() {
     authMode === 'register' ? 'register' : 'login';
 
   useEffect(() => {
-    if (!authReady || user) {
+    if (!authReady || user || isEarlyAccess) {
       setLoginTourActive(false);
       return;
     }
@@ -154,7 +162,7 @@ function AppShell() {
     );
   }
 
-  if (!user) {
+  if (!user && !isEarlyAccess) {
     return (
       <>
         <LoginView
@@ -192,7 +200,7 @@ function AppShell() {
     );
   }
 
-  if (!isVerified) {
+  if (user && !isVerified) {
     return <VerifyEmailView />;
   }
 

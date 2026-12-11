@@ -10,6 +10,7 @@ import {
   updateProfile,
   type User,
 } from 'firebase/auth';
+import { DEFAULT_AVATAR } from '../constants/assets';
 import { auth, googleProvider } from '../firebase';
 import {
   checkIsAdmin,
@@ -26,13 +27,23 @@ const DEFAULT_SANCTION: UserSanctionInfo = {
   reason: '',
 };
 
+const EARLY_ACCESS_PROFILE: PublicProfile = {
+  uid: 'early-access-guest',
+  username: 'Early-Access',
+  titleText: '',
+  titleGlow: '',
+  ...DEFAULT_AVATAR,
+};
+
 interface AuthContextValue {
   authReady: boolean;
   user: User | null;
+  isEarlyAccess: boolean;
   isVerified: boolean;
   isAdmin: boolean;
   profile: PublicProfile | null;
   sanction: UserSanctionInfo;
+  enterEarlyAccess: (passcode: string) => boolean;
   loginWithEmail: (email: string, password: string) => Promise<void>;
   registerWithEmail: (email: string, password: string, username: string) => Promise<void>;
   loginWithGoogle: () => Promise<void>;
@@ -48,6 +59,7 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [authReady, setAuthReady] = useState(false);
   const [user, setUser] = useState<User | null>(null);
+  const [isEarlyAccess, setIsEarlyAccess] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
   const [profile, setProfile] = useState<PublicProfile | null>(null);
   const [sanction, setSanction] = useState<UserSanctionInfo>(DEFAULT_SANCTION);
@@ -55,6 +67,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const activeUidRef = useRef<string | null>(null);
   const profileRef = useRef<PublicProfile | null>(null);
   const registeringRef = useRef(false);
+  const earlyAccessRef = useRef(false);
 
   useEffect(() => {
     profileRef.current = profile;
@@ -130,16 +143,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return;
       }
       setUser(firebaseUser);
-      if (firebaseUser && firebaseUser.emailVerified) {
-        activeUidRef.current = firebaseUser.uid;
-        activeStartRef.current =
-          document.visibilityState === 'visible' ? Date.now() : null;
-        try {
-          await hydrateUserData(firebaseUser);
-        } catch (err) {
-          console.error('Fehler beim Laden des Profils:', err);
+      if (firebaseUser) {
+        earlyAccessRef.current = false;
+        setIsEarlyAccess(false);
+        if (firebaseUser.emailVerified) {
+          activeUidRef.current = firebaseUser.uid;
+          activeStartRef.current =
+            document.visibilityState === 'visible' ? Date.now() : null;
+          try {
+            await hydrateUserData(firebaseUser);
+          } catch (err) {
+            console.error('Fehler beim Laden des Profils:', err);
+          }
+        } else {
+          activeUidRef.current = null;
+          activeStartRef.current = null;
+          setProfile(null);
+          setIsAdmin(false);
+          setSanction(DEFAULT_SANCTION);
         }
-      } else {
+      } else if (!earlyAccessRef.current) {
         activeUidRef.current = null;
         activeStartRef.current = null;
         setProfile(null);
@@ -172,8 +195,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, [flushActiveDuration]);
 
+  const enterEarlyAccess = useCallback((passcode: string) => {
+    if (passcode.trim() !== 'earlyaccess') {
+      return false;
+    }
+    earlyAccessRef.current = true;
+    activeUidRef.current = null;
+    activeStartRef.current = null;
+    setIsEarlyAccess(true);
+    setIsAdmin(false);
+    setSanction(DEFAULT_SANCTION);
+    setProfile(EARLY_ACCESS_PROFILE);
+    return true;
+  }, []);
+
   const loginWithEmail = useCallback(
     async (email: string, password: string) => {
+      earlyAccessRef.current = false;
+      setIsEarlyAccess(false);
       const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
       if (cred.user.emailVerified) {
         await hydrateUserData(cred.user);
@@ -202,6 +241,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const loginWithGoogle = useCallback(async () => {
+    earlyAccessRef.current = false;
+    setIsEarlyAccess(false);
     const cred = await signInWithPopup(auth, googleProvider);
     await hydrateUserData(cred.user);
   }, [hydrateUserData]);
@@ -247,7 +288,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
     activeUidRef.current = null;
     activeStartRef.current = null;
-    await signOut(auth);
+    earlyAccessRef.current = false;
+    setIsEarlyAccess(false);
+    if (currentUser) {
+      await signOut(auth);
+    }
     setProfile(null);
     setIsAdmin(false);
     setSanction(DEFAULT_SANCTION);
@@ -264,10 +309,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       value={{
         authReady,
         user,
+        isEarlyAccess,
         isVerified: Boolean(user?.emailVerified),
         isAdmin,
         profile,
         sanction,
+        enterEarlyAccess,
         loginWithEmail,
         registerWithEmail,
         loginWithGoogle,
@@ -290,4 +337,3 @@ export function useAuth(): AuthContextValue {
   }
   return ctx;
 }
-

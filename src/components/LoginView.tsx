@@ -29,8 +29,13 @@ export function LoginView({
   onSkipTour,
   onRegisterSuccess,
 }: LoginViewProps) {
-  const { loginWithEmail, registerWithEmail, loginWithGoogle, sendResetEmail } =
-    useAuth();
+  const {
+    loginWithEmail,
+    registerWithEmail,
+    loginWithGoogle,
+    sendResetEmail,
+    enterEarlyAccess,
+  } = useAuth();
 
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
@@ -67,6 +72,10 @@ export function LoginView({
     e.preventDefault();
     setErrorMsg(null);
     setSuccessMsg(null);
+
+    if (mode === 'login' && !email.trim() && enterEarlyAccess(password)) {
+      return;
+    }
 
     const targetEmail = mode === 'admin' ? adminEmail : email;
     const emailErr = validateEmailInput(targetEmail);
