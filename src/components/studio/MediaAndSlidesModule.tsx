@@ -178,7 +178,7 @@ export function MediaAndSlidesModule({
         </div>
 
         <div
-          className="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-xl border border-slate-200 self-start sm:self-auto"
+          className="grid grid-cols-3 sm:inline-flex items-center gap-1 p-1 bg-slate-100 rounded-xl border border-slate-200 w-full sm:w-auto"
           role="tablist"
           aria-label="Medienmodus wählen"
         >
@@ -187,13 +187,13 @@ export function MediaAndSlidesModule({
             role="tab"
             aria-selected={mediaMode === 'synced'}
             onClick={() => setMediaMode('synced')}
-            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+            className={`inline-flex items-center justify-center gap-1.5 px-2 sm:px-3 min-h-[44px] sm:min-h-[38px] rounded-lg text-[11px] sm:text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
               mediaMode === 'synced'
                 ? 'bg-white text-[#0b2545] shadow-xs'
                 : 'text-slate-600 hover:text-[#0b2545]'
             }`}
           >
-            <Presentation className="w-3.5 h-3.5" />
+            <Presentation className="w-3.5 h-3.5 shrink-0" />
             <span>Folien-Video</span>
           </button>
           <button
@@ -201,28 +201,28 @@ export function MediaAndSlidesModule({
             role="tab"
             aria-selected={mediaMode === 'audio'}
             onClick={() => setMediaMode('audio')}
-            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+            className={`inline-flex items-center justify-center gap-1.5 px-2 sm:px-3 min-h-[44px] sm:min-h-[38px] rounded-lg text-[11px] sm:text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
               mediaMode === 'audio'
                 ? 'bg-white text-[#0b2545] shadow-xs'
                 : 'text-slate-600 hover:text-[#0b2545]'
             }`}
           >
-            <Headphones className="w-3.5 h-3.5" />
-            <span>Audio-Studio</span>
+            <Headphones className="w-3.5 h-3.5 shrink-0" />
+            <span>Audio</span>
           </button>
           <button
             type="button"
             role="tab"
             aria-selected={mediaMode === 'video'}
             onClick={() => setMediaMode('video')}
-            className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+            className={`inline-flex items-center justify-center gap-1.5 px-2 sm:px-3 min-h-[44px] sm:min-h-[38px] rounded-lg text-[11px] sm:text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
               mediaMode === 'video'
                 ? 'bg-white text-[#0b2545] shadow-xs'
                 : 'text-slate-600 hover:text-[#0b2545]'
             }`}
           >
-            <Film className="w-3.5 h-3.5" />
-            <span>Video-Player</span>
+            <Film className="w-3.5 h-3.5 shrink-0" />
+            <span>Video</span>
           </button>
         </div>
       </div>
@@ -240,7 +240,7 @@ export function MediaAndSlidesModule({
               />
 
               {/* Top-right slide index & zoom */}
-              <div className="absolute top-3 right-3 flex items-center gap-2">
+              <div className="absolute top-2.5 right-2.5 flex items-center gap-1.5">
                 <span className="px-2.5 py-1 rounded-lg bg-[#0b2545]/85 text-white text-xs font-mono tabular-nums backdrop-blur-xs">
                   Folie {activeSlide.slideNumber} / {slides.length}
                 </span>
@@ -248,7 +248,7 @@ export function MediaAndSlidesModule({
                   type="button"
                   onClick={() => setZoomedSlide(activeSlide)}
                   aria-label="Folie vergrößern"
-                  className="p-1.5 rounded-lg bg-[#0b2545]/85 text-white hover:bg-[#0b2545] cursor-pointer"
+                  className="w-10 h-10 rounded-lg bg-[#0b2545]/85 text-white hover:bg-[#0b2545] flex items-center justify-center cursor-pointer"
                 >
                   <Maximize2 className="w-4 h-4" />
                 </button>
@@ -263,7 +263,7 @@ export function MediaAndSlidesModule({
                   )
                 }
                 aria-label="Vorherige Folie"
-                className="absolute left-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-white/90 text-[#0b2545] shadow-md flex items-center justify-center hover:bg-white cursor-pointer"
+                className="absolute left-2 sm:left-3 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-white/90 text-[#0b2545] shadow-md flex items-center justify-center hover:bg-white cursor-pointer"
               >
                 <ChevronLeft className="w-5 h-5" />
               </button>
@@ -273,31 +273,31 @@ export function MediaAndSlidesModule({
                   setManualSlideIdx((activeSlideIdx + 1) % slides.length)
                 }
                 aria-label="Nächste Folie"
-                className="absolute right-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-white/90 text-[#0b2545] shadow-md flex items-center justify-center hover:bg-white cursor-pointer"
+                className="absolute right-2 sm:right-3 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-white/90 text-[#0b2545] shadow-md flex items-center justify-center hover:bg-white cursor-pointer"
               >
                 <ChevronRight className="w-5 h-5" />
               </button>
             </div>
 
             {/* Integrated Player Controls Bar */}
-            <div className="p-4 sm:p-5 text-white space-y-3">
-              <div className="flex items-center justify-between gap-3">
+            <div className="p-3.5 sm:p-5 text-white space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                 <div className="min-w-0">
-                  <p className="text-xs text-emerald-300 font-semibold truncate">
+                  <p className="text-[11px] sm:text-xs text-emerald-300 font-semibold truncate">
                     {manualSlideIdx !== null
-                      ? 'Manuelle Folienansicht (Klick auf Play synchronisiert automatisch)'
+                      ? 'Manuelle Folienansicht (Play synchronisiert wieder)'
                       : 'Synchronisierte Audio-Präsentation'}
                   </p>
                   <p className="text-sm font-bold truncate">{activeSlide.title}</p>
                 </div>
 
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
                   {([0.85, 1, 1.25, 1.5] as const).map((rate) => (
                     <button
                       key={rate}
                       type="button"
                       onClick={() => setPlaybackRate(rate)}
-                      className={`px-2 py-1 rounded-md text-xs font-mono tabular-nums cursor-pointer transition-colors ${
+                      className={`px-2.5 min-h-[34px] rounded-md text-xs font-mono tabular-nums cursor-pointer transition-colors ${
                         playbackRate === rate
                           ? 'bg-[#0d9488] text-white'
                           : 'bg-white/10 text-white/80 hover:bg-white/20'
@@ -310,7 +310,7 @@ export function MediaAndSlidesModule({
                     type="button"
                     onClick={() => setIsMuted((m) => !m)}
                     aria-label={isMuted ? 'Ton einschalten' : 'Stummschalten'}
-                    className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white cursor-pointer"
+                    className="w-9 h-9 rounded-lg bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer"
                   >
                     {isMuted ? (
                       <VolumeX className="w-4 h-4" />
@@ -326,7 +326,7 @@ export function MediaAndSlidesModule({
                   type="button"
                   onClick={togglePlay}
                   aria-label={isPlaying ? 'Pause' : 'Abspielen'}
-                  className="w-10 h-10 rounded-xl bg-[#0d9488] hover:bg-[#0f766e] text-white flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+                  className="w-11 h-11 rounded-xl bg-[#0d9488] hover:bg-[#0f766e] text-white flex items-center justify-center shrink-0 cursor-pointer transition-colors"
                 >
                   {isPlaying ? (
                     <Pause className="w-5 h-5" />
@@ -642,14 +642,14 @@ export function MediaAndSlidesModule({
                         setMediaMode('synced');
                         setManualSlideIdx(idx);
                       }}
-                      className="text-xs font-semibold text-[#0d9488] hover:text-[#0b2545] cursor-pointer"
+                      className="min-h-[40px] px-2 -ml-2 text-xs font-semibold text-[#0d9488] hover:text-[#0b2545] cursor-pointer"
                     >
                       Auf Bühne zeigen
                     </button>
                     <button
                       type="button"
                       onClick={() => setZoomedSlide(slide)}
-                      className="text-xs font-semibold text-slate-600 hover:text-[#0b2545] cursor-pointer"
+                      className="min-h-[40px] px-2 -mr-2 text-xs font-semibold text-slate-600 hover:text-[#0b2545] cursor-pointer"
                     >
                       Vergrößern
                     </button>

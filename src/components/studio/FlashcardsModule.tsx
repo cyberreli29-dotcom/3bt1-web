@@ -218,7 +218,7 @@ export function FlashcardsModule({ decks }: FlashcardsModuleProps) {
                 setCardIndex(0);
                 setIsFlipped(false);
               }}
-              className={`px-3 py-2 rounded-lg text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
+              className={`px-3 min-h-[40px] rounded-lg text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
                 onlyRemaining
                   ? 'bg-[#0b2545] text-white border-[#0b2545]'
                   : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
@@ -230,7 +230,7 @@ export function FlashcardsModule({ decks }: FlashcardsModuleProps) {
             <button
               type="button"
               onClick={handleShuffle}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3 min-h-[40px] rounded-lg text-xs font-semibold border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 cursor-pointer whitespace-nowrap"
             >
               <Shuffle className="w-3.5 h-3.5" />
               <span>Mischen</span>
@@ -240,7 +240,7 @@ export function FlashcardsModule({ decks }: FlashcardsModuleProps) {
               href={activeDeck.externalUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold border border-slate-200 bg-slate-50 text-[#0b2545] hover:bg-slate-100 whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3 min-h-[40px] rounded-lg text-xs font-semibold border border-slate-200 bg-slate-50 text-[#0b2545] hover:bg-slate-100 whitespace-nowrap"
             >
               <span>1:1 in NotebookLM öffnen</span>
               <ExternalLink className="w-3.5 h-3.5" />
@@ -260,7 +260,7 @@ export function FlashcardsModule({ decks }: FlashcardsModuleProps) {
             <button
               type="button"
               onClick={() => setIsFlipped((f) => !f)}
-              className={`w-full min-h-[270px] rounded-2xl border-2 ${style.cardBorder} bg-white shadow-sm hover:shadow-md transition-all text-left overflow-hidden flex flex-col justify-between cursor-pointer focus-visible:outline-2 focus-visible:outline-[#0d9488]`}
+              className={`w-full min-h-[230px] sm:min-h-[270px] rounded-2xl border-2 ${style.cardBorder} bg-white shadow-sm hover:shadow-md transition-all text-left overflow-hidden flex flex-col justify-between cursor-pointer focus-visible:outline-2 focus-visible:outline-[#0d9488]`}
               aria-label="Karteikarte umdrehen"
             >
               <div className={`h-2 w-full ${style.cardTopBar}`} />
@@ -310,12 +310,12 @@ export function FlashcardsModule({ decks }: FlashcardsModuleProps) {
               </div>
             </button>
 
-            <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2">
+            <div className="mt-4 sm:mt-5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3">
+              <div className="grid grid-cols-2 sm:flex items-center gap-2">
                 <button
                   type="button"
                   onClick={handlePrev}
-                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                  className="inline-flex items-center justify-center gap-1.5 px-4 min-h-[44px] rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
                 >
                   <ArrowLeft className="w-4 h-4" />
                   <span>Zurück</span>
@@ -323,26 +323,26 @@ export function FlashcardsModule({ decks }: FlashcardsModuleProps) {
                 <button
                   type="button"
                   onClick={handleNext}
-                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                  className="inline-flex items-center justify-center gap-1.5 px-4 min-h-[44px] rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
                 >
                   <span>Weiter</span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="grid grid-cols-2 sm:flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => markCard(false)}
-                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                  className="inline-flex items-center justify-center gap-1.5 px-4 min-h-[44px] rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
                 >
                   <RotateCcw className="w-4 h-4" />
-                  <span>Nochmal üben</span>
+                  <span>Nochmal</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => markCard(true)}
-                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#0b2545] text-white text-sm font-semibold hover:bg-[#133868] cursor-pointer"
+                  className="inline-flex items-center justify-center gap-1.5 px-4 min-h-[44px] rounded-xl bg-[#0b2545] text-white text-sm font-semibold hover:bg-[#133868] cursor-pointer"
                 >
                   <CheckCircle2 className="w-4 h-4" />
                   <span>Gewusst</span>

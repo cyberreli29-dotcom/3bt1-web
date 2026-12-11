@@ -17,22 +17,24 @@ import { MindmapModule } from './MindmapModule';
 import { PracticeTestModule } from './PracticeTestModule';
 import { SummaryModule } from './SummaryModule';
 
-interface LearningUnitStudioProps {
-  test: TestItem;
-  onClose: () => void;
-}
-
-type StudioStepId =
+export type StudioStepId =
   | 'media'
   | 'summary'
   | 'mindmap'
   | 'flashcards'
   | 'practice';
 
+interface LearningUnitStudioProps {
+  test: TestItem;
+  initialStep?: StudioStepId;
+  onClose: () => void;
+}
+
 const STUDIO_STEPS: {
   id: StudioStepId;
   number: string;
   label: string;
+  mobileLabel: string;
   comfortNote: string;
   icon: React.ComponentType<{ className?: string }>;
 }[] = [
@@ -40,6 +42,7 @@ const STUDIO_STEPS: {
     id: 'media',
     number: '01',
     label: 'Audio, Video & Folien',
+    mobileLabel: 'Folien',
     comfortNote: 'Zuerst anhören & alle 12 PowerPoint-Folien 1:1 ansehen',
     icon: Headphones,
   },
@@ -47,13 +50,15 @@ const STUDIO_STEPS: {
     id: 'summary',
     number: '02',
     label: 'Lernzusammenfassung',
-    comfortNote: 'Alle Prüfungsfakten, B-K-B/K-S-M-S-K & Latein-Begriffe',
+    mobileLabel: 'Wissen',
+    comfortNote: 'Visuelle Anatomie, B-K-B/K-S-M-S-K & alle 5 Knochentypen',
     icon: BookOpen,
   },
   {
     id: 'mindmap',
     number: '03',
     label: 'Mindmap',
+    mobileLabel: 'Mindmap',
     comfortNote: 'Zusammenhänge vernetzen & in NotebookLM öffnen',
     icon: Network,
   },
@@ -61,6 +66,7 @@ const STUDIO_STEPS: {
     id: 'flashcards',
     number: '04',
     label: 'Karteikarten',
+    mobileLabel: 'Karten',
     comfortNote: 'Grün (Leicht) · Orange (Mittel) · Rot (Schwer)',
     icon: Layers,
   },
@@ -68,14 +74,23 @@ const STUDIO_STEPS: {
     id: 'practice',
     number: '05',
     label: 'Probetests & Note',
+    mobileLabel: 'Test',
     comfortNote: 'Mehrere Varianten + Maskottchen-Notenauswertung',
     icon: ClipboardCheck,
   },
 ];
 
-export function LearningUnitStudio({ test, onClose }: LearningUnitStudioProps) {
-  const [activeStep, setActiveStep] = useState<StudioStepId>('media');
+export function LearningUnitStudio({
+  test,
+  initialStep = 'media',
+  onClose,
+}: LearningUnitStudioProps) {
+  const [activeStep, setActiveStep] = useState<StudioStepId>(initialStep);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    setActiveStep(initialStep);
+  }, [initialStep, test.id]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -100,56 +115,57 @@ export function LearningUnitStudio({ test, onClose }: LearningUnitStudioProps) {
   return (
     <div
       ref={scrollContainerRef}
-      className="fixed inset-0 z-50 bg-[#f4f7f6] overflow-y-auto"
+      className="fixed inset-0 z-50 bg-[#f4f7f6] overflow-y-auto overscroll-contain"
       role="dialog"
       aria-modal="true"
       aria-label={test.title}
     >
-      {/* Top Studio Navigation Bar */}
-      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-xs border-b border-slate-200">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3 min-w-0">
+      {/* Compact Sticky Header (single row on mobile to stay well under 15% sticky height cap) */}
+      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-4">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button
               type="button"
               onClick={onClose}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-[#0b2545] cursor-pointer shrink-0 whitespace-nowrap"
+              aria-label="Zurück zur Übersicht"
+              className="inline-flex items-center justify-center gap-1.5 min-w-[44px] min-h-[44px] sm:px-3.5 sm:py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-[#0b2545] cursor-pointer shrink-0 whitespace-nowrap"
             >
               <ArrowLeft className="w-4 h-4" />
               <span className="hidden sm:inline">Zurück</span>
             </button>
             <div className="min-w-0">
-              <div className="flex items-center gap-2 text-xs text-slate-500 font-semibold">
-                <span className="text-[#0d9488]">
+              <div className="flex items-center gap-1.5 text-[11px] sm:text-xs text-slate-500 font-semibold truncate">
+                <span className="text-[#0d9488] shrink-0">
                   {subjectMeta?.label || test.subject}
                 </span>
                 <span aria-hidden="true">·</span>
                 <span className="truncate">{unit.unitCode}</span>
               </div>
-              <h2 className="font-display text-base sm:text-lg font-bold text-[#0b2545] truncate">
+              <h2 className="font-display text-sm sm:text-lg font-bold text-[#0b2545] truncate">
                 {test.title}
               </h2>
             </div>
           </div>
 
-          <div className="flex items-center gap-3 shrink-0">
-            <span className="hidden md:inline text-xs font-mono text-slate-500 tabular-nums">
-              Comfort-Schritt {currentIdx + 1} / {STUDIO_STEPS.length}
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            <span className="text-[11px] sm:text-xs font-mono text-slate-500 tabular-nums whitespace-nowrap">
+              {currentIdx + 1}/{STUDIO_STEPS.length}
             </span>
             <button
               type="button"
               onClick={onClose}
               aria-label="Lernstudio schließen"
-              className="w-9 h-9 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 flex items-center justify-center text-slate-700 cursor-pointer"
+              className="w-11 h-11 sm:w-10 sm:h-10 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 flex items-center justify-center text-slate-700 cursor-pointer shrink-0"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
         </div>
 
-        {/* Comfort-Step Stepper Strip */}
-        <div className="border-t border-slate-100 bg-slate-50/80">
+        {/* Desktop Comfort-Step Stepper Strip */}
+        <div className="hidden md:block border-t border-slate-100 bg-slate-50/80">
           <div
-            className="max-w-7xl mx-auto px-4 sm:px-6 py-2 flex items-center gap-2 overflow-x-auto"
+            className="max-w-7xl mx-auto px-6 py-2 flex items-center gap-2 overflow-x-auto no-scrollbar"
             role="tablist"
             aria-label="Comfort-Schritte der Lerneinheit"
           >
@@ -164,7 +180,7 @@ export function LearningUnitStudio({ test, onClose }: LearningUnitStudioProps) {
                   role="tab"
                   aria-selected={isActive}
                   onClick={() => goToStep(st.id)}
-                  className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                  className={`inline-flex items-center gap-2 px-3.5 py-2 min-h-[40px] rounded-xl border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                     isActive
                       ? 'bg-[#0b2545] text-white border-[#0b2545] shadow-xs'
                       : isDone
@@ -182,19 +198,19 @@ export function LearningUnitStudio({ test, onClose }: LearningUnitStudioProps) {
         </div>
       </header>
 
-      {/* Main Content Stage */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-8">
+      {/* Main Content Stage (extra bottom padding on mobile for thumb nav bar) */}
+      <main className="max-w-7xl mx-auto px-3 sm:px-6 pt-4 pb-24 md:py-8 space-y-5 sm:space-y-8">
         {/* Comfort-Schritt Banner */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white border border-slate-200 rounded-2xl px-5 py-4">
-          <div>
-            <div className="text-xs font-mono font-bold text-[#0d9488] tabular-nums">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 bg-white border border-slate-200 rounded-2xl px-4 py-3.5 sm:px-5 sm:py-4">
+          <div className="min-w-0">
+            <div className="text-[11px] sm:text-xs font-mono font-bold text-[#0d9488] tabular-nums">
               Comfort-Schritt {currentStep.number} von 0{STUDIO_STEPS.length}
             </div>
-            <p className="text-sm font-semibold text-[#0b2545] mt-0.5">
+            <p className="text-xs sm:text-sm font-semibold text-[#0b2545] mt-0.5 leading-snug">
               {currentStep.comfortNote}
             </p>
           </div>
-          <div className="w-full sm:w-48 h-2 bg-slate-100 rounded-full overflow-hidden">
+          <div className="w-full sm:w-48 h-2 bg-slate-100 rounded-full overflow-hidden shrink-0">
             <div
               className="h-full bg-[#0d9488] transition-all duration-300"
               style={{
@@ -242,24 +258,24 @@ export function LearningUnitStudio({ test, onClose }: LearningUnitStudioProps) {
         )}
 
         {/* Bottom Comfort-Step Footer Bar */}
-        <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
+        <div className="bg-white border border-slate-200 rounded-2xl p-3.5 sm:p-5 grid grid-cols-2 sm:flex sm:flex-wrap items-center justify-between gap-2.5 sm:gap-3">
           <button
             type="button"
             onClick={() =>
               currentIdx > 0 && goToStep(STUDIO_STEPS[currentIdx - 1].id)
             }
             disabled={currentIdx === 0}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-[#0b2545] hover:bg-slate-50 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+            className="inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-4 min-h-[44px] rounded-xl border border-slate-200 bg-white text-xs sm:text-sm font-semibold text-[#0b2545] hover:bg-slate-50 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
           >
-            <ArrowLeft className="w-4 h-4" />
-            <span>
+            <ArrowLeft className="w-4 h-4 shrink-0" />
+            <span className="truncate">
               {currentIdx > 0
-                ? `Zurück: ${STUDIO_STEPS[currentIdx - 1].label}`
-                : 'Erster Schritt'}
+                ? STUDIO_STEPS[currentIdx - 1].mobileLabel
+                : 'Start'}
             </span>
           </button>
 
-          <span className="text-xs font-mono text-slate-500 tabular-nums">
+          <span className="hidden sm:inline text-xs font-mono text-slate-500 tabular-nums">
             Lerneinheit Schritt {currentIdx + 1} / {STUDIO_STEPS.length}
           </span>
 
@@ -267,22 +283,51 @@ export function LearningUnitStudio({ test, onClose }: LearningUnitStudioProps) {
             <button
               type="button"
               onClick={() => goToStep(STUDIO_STEPS[currentIdx + 1].id)}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#0d9488] hover:bg-[#0f766e] text-white text-sm font-semibold cursor-pointer transition-colors"
+              className="inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-5 min-h-[44px] rounded-xl bg-[#0d9488] hover:bg-[#0f766e] text-white text-xs sm:text-sm font-semibold cursor-pointer transition-colors"
             >
-              <span>Weiter: {STUDIO_STEPS[currentIdx + 1].label}</span>
-              <ArrowRight className="w-4 h-4" />
+              <span className="truncate">
+                Weiter: {STUDIO_STEPS[currentIdx + 1].mobileLabel}
+              </span>
+              <ArrowRight className="w-4 h-4 shrink-0" />
             </button>
           ) : (
             <button
               type="button"
               onClick={onClose}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#0b2545] hover:bg-[#133868] text-white text-sm font-semibold cursor-pointer"
+              className="inline-flex items-center justify-center gap-2 px-3 sm:px-5 min-h-[44px] rounded-xl bg-[#0b2545] hover:bg-[#133868] text-white text-xs sm:text-sm font-semibold cursor-pointer"
             >
-              <span>Lernstudio abschließen</span>
+              <span className="truncate">Abschließen</span>
             </button>
           )}
         </div>
       </main>
+
+      {/* Mobile Fixed Thumb-Zone Tab Bar */}
+      <nav
+        aria-label="Mobile Lernstudio-Navigation"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 grid grid-cols-5 h-16 pb-[env(safe-area-inset-bottom)]"
+      >
+        {STUDIO_STEPS.map((st) => {
+          const Icon = st.icon;
+          const isActive = st.id === activeStep;
+          return (
+            <button
+              key={st.id}
+              type="button"
+              onClick={() => goToStep(st.id)}
+              aria-current={isActive ? 'page' : undefined}
+              className={`flex flex-col items-center justify-center gap-1 min-h-[44px] px-1 transition-colors cursor-pointer ${
+                isActive ? 'text-[#0d9488]' : 'text-slate-500 hover:text-[#0b2545]'
+              }`}
+            >
+              <Icon className="w-5 h-5 shrink-0" />
+              <span className="text-[10px] font-semibold tracking-tight leading-none truncate max-w-full">
+                {st.mobileLabel}
+              </span>
+            </button>
+          );
+        })}
+      </nav>
     </div>
   );
 }

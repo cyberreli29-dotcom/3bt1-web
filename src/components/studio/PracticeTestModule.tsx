@@ -553,7 +553,7 @@ export function PracticeTestModule({ variants }: PracticeTestModuleProps) {
 
         {/* Comfort-Step Test Progress Rail */}
         <div
-          className="grid grid-cols-2 sm:grid-cols-5 gap-2 pt-3 border-t border-slate-100"
+          className="flex overflow-x-auto no-scrollbar sm:grid sm:grid-cols-5 gap-2 pt-3 border-t border-slate-100 -mx-1 px-1 sm:mx-0 sm:px-0"
           role="tablist"
           aria-label="Test-Abschnitte"
         >
@@ -579,14 +579,14 @@ export function PracticeTestModule({ variants }: PracticeTestModuleProps) {
                 onClick={() =>
                   s.id === 'result' ? finalizeAndShowResult() : setStep(s.id)
                 }
-                className={`px-3 py-2.5 rounded-xl border text-left transition-colors cursor-pointer ${
+                className={`px-3 min-h-[44px] rounded-xl border text-left transition-colors cursor-pointer shrink-0 whitespace-nowrap ${
                   active
                     ? 'bg-emerald-50 border-[#0d9488] text-[#0b2545]'
                     : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'
                 }`}
               >
-                <div className="flex items-center justify-between gap-1 text-[11px] font-mono tabular-nums text-[#0d9488] font-semibold">
-                  <span className="truncate">{s.label}</span>
+                <div className="flex items-center justify-between gap-2 text-[11px] font-mono tabular-nums text-[#0d9488] font-semibold">
+                  <span>{s.label}</span>
                   <span>{countLabel}</span>
                 </div>
               </button>
@@ -636,7 +636,7 @@ export function PracticeTestModule({ variants }: PracticeTestModuleProps) {
                         onClick={() =>
                           setSingleAnswers((prev) => ({ ...prev, [q.id]: optIdx }))
                         }
-                        className={`text-left px-4 py-3 rounded-xl border text-sm font-medium transition-colors cursor-pointer flex items-center gap-3 ${
+                        className={`text-left px-4 py-3 min-h-[48px] rounded-xl border text-sm font-medium transition-colors cursor-pointer flex items-center gap-3 ${
                           isPicked
                             ? 'bg-[#0b2545] text-white border-[#0b2545]'
                             : 'bg-slate-50/70 text-slate-800 border-slate-200 hover:border-[#0d9488] hover:bg-white'
@@ -701,7 +701,7 @@ export function PracticeTestModule({ variants }: PracticeTestModuleProps) {
                         key={optIdx}
                         type="button"
                         onClick={() => toggleMultiOption(q.id, optIdx)}
-                        className={`text-left px-4 py-3 rounded-xl border text-sm font-medium transition-colors cursor-pointer flex items-center gap-3 ${
+                        className={`text-left px-4 py-3 min-h-[48px] rounded-xl border text-sm font-medium transition-colors cursor-pointer flex items-center gap-3 ${
                           isChecked
                             ? 'bg-emerald-50 text-[#0b2545] border-[#0d9488]'
                             : 'bg-slate-50/70 text-slate-800 border-slate-200 hover:border-[#0d9488] hover:bg-white'
@@ -973,7 +973,7 @@ export function PracticeTestModule({ variants }: PracticeTestModuleProps) {
                               key={label}
                               type="button"
                               onClick={() => assignDiagramLabel(task.id, label)}
-                              className={`px-3 py-2 rounded-xl border text-xs font-semibold transition-colors cursor-pointer ${
+                              className={`px-3.5 min-h-[44px] rounded-xl border text-xs font-semibold transition-colors cursor-pointer ${
                                 usedByPin
                                   ? 'bg-[#0b2545] text-white border-[#0b2545]'
                                   : 'bg-white text-slate-800 border-slate-200 hover:border-[#0d9488] hover:bg-emerald-50/40'
@@ -1059,7 +1059,7 @@ export function PracticeTestModule({ variants }: PracticeTestModuleProps) {
 
                   {/* Grade Scale Selector */}
                   <div
-                    className="inline-flex items-center gap-1 p-1 bg-white/85 rounded-xl border border-slate-200 self-center"
+                    className="inline-flex flex-wrap justify-center items-center gap-1 p-1 bg-white/85 rounded-xl border border-slate-200 self-center"
                     role="group"
                     aria-label="Notenskala wählen"
                   >
@@ -1074,7 +1074,7 @@ export function PracticeTestModule({ variants }: PracticeTestModuleProps) {
                         key={sc.id}
                         type="button"
                         onClick={() => setGradeScale(sc.id)}
-                        className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold cursor-pointer whitespace-nowrap ${
+                        className={`px-2.5 min-h-[38px] rounded-lg text-xs font-semibold cursor-pointer whitespace-nowrap ${
                           gradeScale === sc.id
                             ? 'bg-[#0b2545] text-white'
                             : 'text-slate-700 hover:bg-slate-100'
@@ -1348,18 +1348,18 @@ export function PracticeTestModule({ variants }: PracticeTestModuleProps) {
       )}
 
       {/* Comfort-Step Bottom Navigation Bar inside Practice Test */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+      <div className="bg-white border border-slate-200 rounded-2xl p-3.5 sm:p-4 grid grid-cols-2 sm:flex sm:flex-wrap items-center justify-between gap-2.5 sm:gap-3">
         <button
           type="button"
           onClick={goPrevStep}
           disabled={currentStepIdx === 0}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-[#0b2545] hover:bg-slate-50 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+          className="inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-4 min-h-[44px] rounded-xl border border-slate-200 bg-white text-xs sm:text-sm font-semibold text-[#0b2545] hover:bg-slate-50 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
         >
-          <ArrowLeft className="w-4 h-4" />
-          <span>Vorheriger Test-Schritt</span>
+          <ArrowLeft className="w-4 h-4 shrink-0" />
+          <span className="truncate">Zurück</span>
         </button>
 
-        <span className="text-xs font-mono text-slate-500 tabular-nums">
+        <span className="hidden sm:inline text-xs font-mono text-slate-500 tabular-nums">
           Test-Schritt {currentStepIdx + 1} von {STEP_META.length}
         </span>
 
@@ -1367,23 +1367,23 @@ export function PracticeTestModule({ variants }: PracticeTestModuleProps) {
           <button
             type="button"
             onClick={goNextStep}
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#0b2545] hover:bg-[#133868] text-white text-sm font-semibold cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-5 min-h-[44px] rounded-xl bg-[#0b2545] hover:bg-[#133868] text-white text-xs sm:text-sm font-semibold cursor-pointer"
           >
-            <span>
+            <span className="truncate">
               {currentStepIdx === STEP_META.length - 2
-                ? 'Test auswerten & Note anzeigen'
-                : 'Nächster Test-Schritt'}
+                ? 'Auswerten & Note'
+                : 'Nächster Schritt'}
             </span>
-            <ArrowRight className="w-4 h-4" />
+            <ArrowRight className="w-4 h-4 shrink-0" />
           </button>
         ) : (
           <button
             type="button"
             onClick={handleGenerateNewMix}
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#0d9488] hover:bg-[#0f766e] text-white text-sm font-semibold cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 sm:gap-2 px-3 sm:px-5 min-h-[44px] rounded-xl bg-[#0d9488] hover:bg-[#0f766e] text-white text-xs sm:text-sm font-semibold cursor-pointer"
           >
-            <RefreshCw className="w-4 h-4" />
-            <span>Nächsten Probetest mischen</span>
+            <RefreshCw className="w-4 h-4 shrink-0" />
+            <span className="truncate">Neuer Mix</span>
           </button>
         )}
       </div>

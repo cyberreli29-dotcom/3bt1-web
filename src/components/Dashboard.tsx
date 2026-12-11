@@ -45,6 +45,7 @@ import { TestDetailModal } from './TestDetailModal';
 import { TestsView } from './TestsView';
 import { TourOverlay } from './TourOverlay';
 import { UsersAdminView } from './UsersAdminView';
+import type { StudioStepId } from './studio/LearningUnitStudio';
 
 const DASH_TOUR_SEEN_PREFIX = '3bt1_tour_dash_seen_';
 
@@ -62,9 +63,15 @@ export function Dashboard() {
   const [logsLoading, setLogsLoading] = useState(false);
 
   const [selectedTest, setSelectedTest] = useState<TestItem | null>(null);
+  const [selectedTestStep, setSelectedTestStep] = useState<StudioStepId>('media');
   const [lightboxSrc, setLightboxSrc] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [tourActive, setTourActive] = useState(false);
+
+  const handleSelectTest = useCallback((test: TestItem, initialStep?: StudioStepId) => {
+    setSelectedTestStep(initialStep || 'media');
+    setSelectedTest(test);
+  }, []);
 
   const loadTests = useCallback(async () => {
     setTestsLoading(true);
@@ -363,13 +370,13 @@ export function Dashboard() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
             <button
               type="button"
               id="mascot-nav-btn"
               onClick={() => setTourActive(true)}
               aria-label="Tutorial starten"
-              className="inline-flex items-center gap-1.5 pl-1.5 pr-3 py-1 rounded-full border border-emerald-300 bg-emerald-50/80 text-[#0b2545] text-xs font-bold hover:bg-emerald-100/70 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              className="inline-flex items-center justify-center gap-1.5 min-w-[44px] min-h-[44px] sm:min-h-0 px-2 sm:pl-1.5 sm:pr-3 sm:py-1 rounded-full border border-emerald-300 bg-emerald-50/80 text-[#0b2545] text-xs font-bold hover:bg-emerald-100/70 transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
               <span className="w-6 h-6 rounded-full bg-white border border-emerald-200 flex items-center justify-center overflow-hidden shrink-0">
                 <MascotAvatar mood="happy" className="w-5 h-5" />
@@ -381,14 +388,14 @@ export function Dashboard() {
               type="button"
               id="nav-profile-pill"
               onClick={() => setActiveView('profile')}
-              className={`inline-flex items-center gap-2 pl-1.5 pr-3 py-1 rounded-full border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+              className={`inline-flex items-center gap-2 min-h-[44px] sm:min-h-0 pl-1.5 pr-2.5 sm:pr-3 py-1 rounded-full border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                 activeView === 'profile'
                   ? 'border-[#0b2545] bg-[#f4f7f6]'
                   : 'border-[#d8e6df] bg-white hover:border-[#0d9488]'
               }`}
             >
               <AvatarCanvas avatar={profile} className="w-7 h-7" />
-              <span className="text-xs sm:text-sm font-bold text-[#0b2545] max-w-[110px] truncate">
+              <span className="text-xs sm:text-sm font-bold text-[#0b2545] max-w-[90px] sm:max-w-[110px] truncate">
                 {profile.username}
               </span>
               {profile.titleText && (
@@ -407,7 +414,7 @@ export function Dashboard() {
               onClick={logout}
               aria-label="Abmelden"
               title="Abmelden"
-              className="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl border border-slate-200 text-slate-600 hover:text-red-600 hover:bg-red-50 hover:border-red-200 transition-colors cursor-pointer shrink-0 text-xs font-semibold"
+              className="inline-flex items-center justify-center gap-1.5 min-w-[44px] min-h-[44px] sm:min-h-0 px-2.5 sm:py-2 rounded-xl border border-slate-200 text-slate-600 hover:text-red-600 hover:bg-red-50 hover:border-red-200 transition-colors cursor-pointer shrink-0 text-xs font-semibold"
             >
               <LogOut className="w-4 h-4" />
               <span className="hidden md:inline">Abmelden</span>
@@ -416,16 +423,16 @@ export function Dashboard() {
         </div>
       </header>
 
-      <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 py-5 sm:py-7">
+      <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 py-4 sm:py-7">
         <nav
           id="nav-tabs"
           aria-label="Bereiche der Lernplattform"
-          className="flex items-center gap-2 mb-6 overflow-x-auto pb-1"
+          className="flex items-center gap-2 mb-5 sm:mb-6 overflow-x-auto no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0 pb-1"
         >
           <button
             type="button"
             onClick={() => setActiveView('tests')}
-            className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+            className={`inline-flex items-center gap-2 px-4 min-h-[44px] rounded-xl text-xs sm:text-sm font-semibold border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
               activeView === 'tests'
                 ? 'bg-[#0b2545] text-white border-[#0b2545] shadow-xs'
                 : 'bg-white text-slate-600 border-[#d8e6df] hover:text-[#0b2545] hover:border-[#0d9488]'
@@ -439,7 +446,7 @@ export function Dashboard() {
             type="button"
             id="nav-donate-btn"
             onClick={() => setActiveView('donate')}
-            className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+            className={`inline-flex items-center gap-2 px-4 min-h-[44px] rounded-xl text-xs sm:text-sm font-semibold border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
               activeView === 'donate'
                 ? 'bg-[#0b2545] text-white border-[#0b2545] shadow-xs'
                 : 'bg-white text-slate-600 border-[#d8e6df] hover:text-[#0b2545] hover:border-[#0d9488]'
@@ -453,7 +460,7 @@ export function Dashboard() {
             type="button"
             id="nav-profile-btn"
             onClick={() => setActiveView('profile')}
-            className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+            className={`inline-flex items-center gap-2 px-4 min-h-[44px] rounded-xl text-xs sm:text-sm font-semibold border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
               activeView === 'profile'
                 ? 'bg-[#0b2545] text-white border-[#0b2545] shadow-xs'
                 : 'bg-white text-slate-600 border-[#d8e6df] hover:text-[#0b2545] hover:border-[#0d9488]'
@@ -469,7 +476,7 @@ export function Dashboard() {
                 type="button"
                 id="nav-inbox-btn"
                 onClick={() => setActiveView('inbox')}
-                className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                className={`inline-flex items-center gap-2 px-4 min-h-[44px] rounded-xl text-xs sm:text-sm font-semibold border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                   activeView === 'inbox'
                     ? 'bg-[#0b2545] text-white border-[#0b2545] shadow-xs'
                     : 'bg-white text-slate-600 border-[#d8e6df] hover:text-[#0b2545] hover:border-[#0d9488]'
@@ -483,7 +490,7 @@ export function Dashboard() {
                 type="button"
                 id="nav-users-btn"
                 onClick={() => setActiveView('users')}
-                className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                className={`inline-flex items-center gap-2 px-4 min-h-[44px] rounded-xl text-xs sm:text-sm font-semibold border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                   activeView === 'users'
                     ? 'bg-[#0b2545] text-white border-[#0b2545] shadow-xs'
                     : 'bg-white text-slate-600 border-[#d8e6df] hover:text-[#0b2545] hover:border-[#0d9488]'
@@ -517,7 +524,7 @@ export function Dashboard() {
           <TestsView
             tests={tests}
             loading={testsLoading}
-            onSelectTest={setSelectedTest}
+            onSelectTest={handleSelectTest}
           />
         )}
 
@@ -564,6 +571,7 @@ export function Dashboard() {
 
       <TestDetailModal
         test={selectedTest}
+        initialStep={selectedTestStep}
         onClose={() => setSelectedTest(null)}
       />
 

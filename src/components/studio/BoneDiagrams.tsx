@@ -351,7 +351,7 @@ export function BoneDiagramCanvas({
             onClick={() => onSelectPin(pin.id)}
             style={{ left: `${pin.x}%`, top: `${pin.y}%` }}
             aria-label={`Punkt ${pin.number}${assigned ? `: ${assigned}` : ''}`}
-            className={`absolute -translate-x-1/2 -translate-y-1/2 w-8 h-8 sm:w-9 sm:h-9 rounded-full border-2 font-mono text-xs sm:text-sm font-bold shadow-md flex items-center justify-center transition-transform cursor-pointer ${markerStyle}`}
+            className={`absolute -translate-x-1/2 -translate-y-1/2 w-9 h-9 sm:w-10 sm:h-10 rounded-full border-2 font-mono text-xs sm:text-sm font-bold shadow-md flex items-center justify-center transition-transform cursor-pointer ${markerStyle}`}
           >
             {showResults ? (
               isCorrect ? (

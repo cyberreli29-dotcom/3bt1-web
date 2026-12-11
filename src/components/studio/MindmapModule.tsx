@@ -87,7 +87,7 @@ export function MindmapModule({
           <button
             type="button"
             onClick={() => setAllExpanded(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-3 min-h-[40px] rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer whitespace-nowrap"
           >
             <Maximize2 className="w-3.5 h-3.5" />
             <span>Alle ausklappen</span>
@@ -95,7 +95,7 @@ export function MindmapModule({
           <button
             type="button"
             onClick={() => setAllExpanded(false)}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-3 min-h-[40px] rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer whitespace-nowrap"
           >
             <Minimize2 className="w-3.5 h-3.5" />
             <span>Kompakt</span>
@@ -104,7 +104,7 @@ export function MindmapModule({
             href={externalUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0b2545] hover:bg-[#133868] text-white text-xs font-semibold transition-colors whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-4 min-h-[40px] rounded-xl bg-[#0b2545] hover:bg-[#133868] text-white text-xs font-semibold transition-colors whitespace-nowrap"
           >
             <span>{externalLabel}</span>
             <ExternalLink className="w-3.5 h-3.5" />
@@ -113,8 +113,8 @@ export function MindmapModule({
       </div>
 
       {/* Interactive Split: Tree Canvas + Inspector */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <div className="lg:col-span-8 bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 space-y-5">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-start">
+        <div className="order-2 lg:order-1 lg:col-span-8 bg-white border border-slate-200 rounded-2xl p-4 sm:p-6 space-y-4 sm:space-y-5">
           {/* Root Node */}
           <button
             type="button"
@@ -216,8 +216,8 @@ export function MindmapModule({
           </div>
         </div>
 
-        {/* Right Sticky Detail Inspector */}
-        <aside className="lg:col-span-4 bg-white border border-slate-200 rounded-2xl p-6 space-y-4 lg:sticky lg:top-24">
+        {/* Right Sticky Detail Inspector (shown first on mobile for quick glance) */}
+        <aside className="order-1 lg:order-2 lg:col-span-4 bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 space-y-4 lg:sticky lg:top-24">
           <div className="text-xs font-semibold text-[#0d9488]">
             Ausgewählter Knoten
           </div>

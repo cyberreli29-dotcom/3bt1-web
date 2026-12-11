@@ -19,6 +19,8 @@
     background-color: var(--bg-main);
     color: var(--text-main);
     min-height: 100vh;
+    overflow-x: hidden;
+    -webkit-tap-highlight-color: transparent;
     background-image:
       radial-gradient(circle at 12% 15%, rgba(22, 163, 74, 0.06) 0%, transparent 40%),
       radial-gradient(circle at 88% 82%, rgba(13, 148, 136, 0.07) 0%, transparent 40%);
@@ -32,6 +34,15 @@
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
 
 /* Leuchtende Spielertitel (vom Admin vergeben) */
