@@ -196,7 +196,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [flushActiveDuration]);
 
   const enterEarlyAccess = useCallback((passcode: string) => {
-    if (passcode.trim() !== 'earlyaccess') {
+    if (passcode.trim() !== 'lolk') {
       return false;
     }
     earlyAccessRef.current = true;
