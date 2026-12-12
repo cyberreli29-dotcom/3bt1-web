@@ -17,7 +17,8 @@ export type GlowStyleId =
   | 'glow-gold'
   | 'glow-holo'
   | 'glow-plasma'
-  | 'glow-vip';
+  | 'glow-vip'
+  | 'glow-royal-ruby';
 
 export type AvatarMode = 'custom' | 'portrait';
 
@@ -63,6 +64,35 @@ export interface PublicProfile extends AvatarConfig {
   completedItems?: string[];
   createdAt?: unknown;
   updatedAt?: unknown;
+}
+
+export type GameLeaderboardCategoryId =
+  | 'all'
+  | 'anatomie-knochen-1'
+  | 'anatomie-bindegewebe-2'
+  | 'anatomie-gefaesssystem-3';
+
+export interface GameLeaderboardEntry extends AvatarConfig {
+  id: string;
+  uid: string;
+  categoryId: GameLeaderboardCategoryId;
+  bestScore: number;
+  username: string;
+  titleText: string;
+  titleGlow: GlowStyleId;
+  isAdmin: boolean;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+  updatedAtMs?: number;
+}
+
+export interface PublicProfileModalTarget extends AvatarConfig {
+  uid: string;
+  authorName: string;
+  authorTitle: string;
+  authorTitleGlow: GlowStyleId;
+  authorIsAdmin: boolean;
+  localProfileFallback?: PublicProfile;
 }
 
 export type ModerationStatus = 'active' | 'timeout' | 'banned';
@@ -165,11 +195,28 @@ export interface FlashcardDeck {
   cards: FlashcardItem[];
 }
 
+export interface SummaryChapterImage {
+  url: string;
+  alt: string;
+  caption: string;
+}
+
+export type SummaryVisualWidget =
+  | 'bone_bkb_ksmk'
+  | 'bone_types_matrix'
+  | 'ct_steel_concrete'
+  | 'ct_tissue_matrix'
+  | 'vascular_mechanisms'
+  | 'vascular_capillaries'
+  | 'vascular_matrix';
+
 export interface SummarySection {
   id: string;
   number: string;
   title: string;
   lead: string;
+  images?: SummaryChapterImage[];
+  visualWidget?: SummaryVisualWidget;
   keyPoints: {
     term: string;
     detail: string;

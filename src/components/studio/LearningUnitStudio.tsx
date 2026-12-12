@@ -398,7 +398,6 @@ export function LearningUnitStudio({
               summaryBadge={unit.summaryBadge}
               heroImageUrl={unit.heroImageUrl}
               heroImageAlt={unit.heroImageAlt}
-              slideCount={unit.slides.length}
             />
           )}
 

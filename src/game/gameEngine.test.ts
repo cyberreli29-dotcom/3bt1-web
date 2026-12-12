@@ -10,12 +10,15 @@ import {
   createEnemyEntity,
   createInitialPlayer,
   createNonOverlappingEnemy,
+  drawNextGameQuestion,
   getDifficultyPhase,
   isBirdWingsDown,
   resolveEnemyOverlaps,
   stepEnemies,
   stepPlayerPhysics,
 } from './gameEngine';
+import { BIO_FLY_QUESTION_BANK } from './gameQuestions';
+import { extractPlayableUnits } from './gameTypes';
 
 test('difficulty phases unlock enemies in the exact requested order with rising speed', () => {
   const p1 = getDifficultyPhase(0);
@@ -147,31 +150,118 @@ test('enemies never overlap at spawn or during movement', () => {
   );
 });
 
-test('buildGameQuestionPool isolates subunit questions accurately for Knochen, Bindegewebe, and Gefäßsystem', () => {
+test('buildGameQuestionPool provides large, fact-checked pools per topic with zero slide references', () => {
   const knochenPool = buildGameQuestionPool(CURATED_TESTS, 'anatomie-knochen-1', () => 0.35);
   const bindePool = buildGameQuestionPool(CURATED_TESTS, 'anatomie-bindegewebe-2', () => 0.35);
   const vascularPool = buildGameQuestionPool(CURATED_TESTS, 'anatomie-gefaesssystem-3', () => 0.35);
   const allPool = buildGameQuestionPool(CURATED_TESTS, 'all', () => 0.35);
 
-  assert.ok(knochenPool.length >= 10);
-  assert.ok(bindePool.length >= 10);
-  assert.ok(vascularPool.length >= 10);
-  assert.ok(allPool.length >= knochenPool.length + bindePool.length + vascularPool.length - 8);
+  assert.ok(knochenPool.length >= 45, `Expected >=45 Knochen questions, got ${knochenPool.length}`);
+  assert.ok(bindePool.length >= 45, `Expected >=45 Bindegewebe questions, got ${bindePool.length}`);
+  assert.ok(vascularPool.length >= 45, `Expected >=45 Gefäßsystem questions, got ${vascularPool.length}`);
+  assert.equal(
+    allPool.length,
+    knochenPool.length + bindePool.length + vascularPool.length
+  );
+
+  const forbiddenSlidePattern = /\b(folie|folien|abb\.|abbildung|powerpoint|diagramm)\b/i;
+  const globalPromptSet = new Set<string>();
+
+  for (const q of allPool) {
+    assert.equal(q.options.length, 4, `Expected 4 options for ${q.id}`);
+    assert.ok(q.correctIndex >= 0 && q.correctIndex < 4);
+    assert.ok(q.explanation.trim().length > 15, `Missing explanation for ${q.id}`);
+
+    const promptKey = q.prompt.trim().toLowerCase();
+    assert.ok(!globalPromptSet.has(promptKey), `Duplicate prompt detected: ${q.prompt}`);
+    globalPromptSet.add(promptKey);
+
+    assert.equal(
+      forbiddenSlidePattern.test(q.prompt),
+      false,
+      `Slide reference leaked into prompt (${q.id}): ${q.prompt}`
+    );
+    assert.equal(
+      forbiddenSlidePattern.test(q.explanation),
+      false,
+      `Slide reference leaked into explanation (${q.id}): ${q.explanation}`
+    );
+
+    const uniqueOptions = new Set(q.options.map((opt) => opt.trim().toLowerCase()));
+    assert.equal(uniqueOptions.size, 4, `Duplicate or empty option in ${q.id}`);
+    for (const opt of q.options) {
+      assert.equal(
+        forbiddenSlidePattern.test(opt),
+        false,
+        `Slide reference leaked into option (${q.id}): ${opt}`
+      );
+    }
+  }
 
   for (const q of knochenPool) {
     assert.equal(q.unitId, 'anatomie-knochen-1');
-    assert.ok(q.options.length >= 2);
-    assert.ok(q.correctIndex >= 0 && q.correctIndex < q.options.length);
+    assert.equal(q.unitLabel, 'Anatomie · Knochen');
   }
   for (const q of bindePool) {
     assert.equal(q.unitId, 'anatomie-bindegewebe-2');
-    assert.ok(q.options.length >= 2);
-    assert.ok(q.correctIndex >= 0 && q.correctIndex < q.options.length);
+    assert.equal(q.unitLabel, 'Anatomie · Bindegewebe');
   }
   for (const q of vascularPool) {
     assert.equal(q.unitId, 'anatomie-gefaesssystem-3');
     assert.equal(q.unitLabel, 'Anatomie · Gefäßsystem');
-    assert.ok(q.options.length >= 2);
-    assert.ok(q.correctIndex >= 0 && q.correctIndex < q.options.length);
+  }
+});
+
+test('option shuffling preserves the exact correct answer across RNG seeds and supports endless reshuffle', () => {
+  let seed = 1337;
+  const deterministicRng = () => {
+    seed = (seed * 16807) % 2147483647;
+    return (seed - 1) / 2147483646;
+  };
+
+  const poolA = buildGameQuestionPool(CURATED_TESTS, 'anatomie-knochen-1', deterministicRng);
+  const byId = new Map(poolA.map((q) => [q.id, q]));
+
+  // Verify every shuffled question preserves the exact original correct answer text
+  for (const rawSeed of BIO_FLY_QUESTION_BANK['anatomie-knochen-1']) {
+    const built = byId.get(rawSeed.id);
+    assert.ok(built, `Missing question ${rawSeed.id}`);
+    assert.equal(built.options[built.correctIndex], rawSeed.options[rawSeed.correctIndex]);
+  }
+
+  // Verify endless drawing covers all 45 unique questions before starting a freshly shuffled cycle
+  let cursorState: {
+    questionPool: typeof poolA;
+    questionCursor: number;
+    lastQuestionId?: string;
+  } = {
+    questionPool: poolA,
+    questionCursor: 0,
+    lastQuestionId: undefined,
+  };
+
+  const firstCycleIds = new Set<string>();
+  for (let i = 0; i < poolA.length; i++) {
+    const draw = drawNextGameQuestion(cursorState, CURATED_TESTS, 'anatomie-knochen-1', deterministicRng);
+    firstCycleIds.add(draw.question.id);
+    cursorState = {
+      questionPool: draw.questionPool,
+      questionCursor: draw.questionCursor,
+      lastQuestionId: draw.lastQuestionId,
+    };
+  }
+  assert.equal(firstCycleIds.size, poolA.length);
+
+  // Next draw triggers fresh cycle and avoids repeating the boundary question immediately
+  const prevLastId = cursorState.lastQuestionId;
+  const wrapDraw = drawNextGameQuestion(cursorState, CURATED_TESTS, 'anatomie-knochen-1', deterministicRng);
+  assert.equal(wrapDraw.questionCursor, 1);
+  assert.notEqual(wrapDraw.question.id, prevLastId);
+
+  // Playable unit metadata reports real 45-question counts
+  const playable = extractPlayableUnits(CURATED_TESTS);
+  assert.equal(playable.length, 3);
+  for (const unit of playable) {
+    assert.equal(unit.questionCount, 45);
   }
 });

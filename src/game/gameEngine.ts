@@ -1,4 +1,9 @@
 import type { TestItem } from '../types';
+import {
+  BIO_FLY_QUESTION_BANK,
+  buildShuffledGameQuestion,
+  getGameUnitLabel,
+} from './gameQuestions';
 import type {
   DifficultyPhase,
   EnemyEntity,
@@ -460,8 +465,9 @@ export function checkGateCollision(player: PlayerState, gate: GateEntity): boole
 }
 
 /**
- * Generates a shuffled pool of single-choice questions from the selected subunit
- * (PracticeTest singleChoice + 4-choice questions synthesized from flashcardDecks).
+ * Generates a shuffled pool of fact-checked single-choice questions for Bio-Flug.
+ * Uses the dedicated general-knowledge question bank (zero slide references,
+ * zero random flashcard distractors) and shuffles both question and option order.
  */
 export function buildGameQuestionPool(
   tests: TestItem[],
@@ -475,85 +481,58 @@ export function buildGameQuestionPool(
 
   const seenPrompts = new Set<string>();
   const pool: GameQuestion[] = [];
+  const slideRefPattern = /\b(folie|folien|abb\.|abbildung|powerpoint)\b/i;
 
   for (const test of activeTests) {
-    const unit = test.unit!;
-    const unitLabel =
-      test.id === 'anatomie-knochen-1'
-        ? 'Anatomie · Knochen'
-        : test.id === 'anatomie-bindegewebe-2'
-        ? 'Anatomie · Bindegewebe'
-        : test.id === 'anatomie-gefaesssystem-3'
-        ? 'Anatomie · Gefäßsystem'
-        : test.title;
+    const unitLabel = getGameUnitLabel(test.id, test.title);
+    const curatedSeeds = BIO_FLY_QUESTION_BANK[test.id];
 
-    for (const variant of unit.practiceTests) {
+    if (curatedSeeds && curatedSeeds.length > 0) {
+      for (const seed of curatedSeeds) {
+        const key = seed.prompt.trim().toLowerCase();
+        if (seenPrompts.has(key)) continue;
+        seenPrompts.add(key);
+        pool.push(buildShuffledGameQuestion(seed, test.id, unitLabel, rng));
+      }
+      continue;
+    }
+
+    // Fallback for future custom units not yet in BIO_FLY_QUESTION_BANK:
+    // only use clean authored single-choice questions without slide references.
+    for (const variant of test.unit!.practiceTests) {
       for (const q of variant.singleChoice) {
         const key = q.prompt.trim().toLowerCase();
-        if (seenPrompts.has(key) || q.options.length < 2) continue;
+        if (
+          seenPrompts.has(key) ||
+          q.options.length < 2 ||
+          slideRefPattern.test(q.prompt) ||
+          slideRefPattern.test(q.explanation)
+        ) {
+          continue;
+        }
         seenPrompts.add(key);
+        const indexed = q.options.map((text, idx) => ({
+          text,
+          isCorrect: idx === q.correctIndex,
+        }));
+        for (let i = indexed.length - 1; i > 0; i -= 1) {
+          const j = Math.floor(rng() * (i + 1));
+          [indexed[i], indexed[j]] = [indexed[j], indexed[i]];
+        }
         pool.push({
           id: q.id,
           unitId: test.id,
           unitLabel,
           prompt: q.prompt,
-          options: q.options,
-          correctIndex: q.correctIndex,
+          options: indexed.map((item) => item.text),
+          correctIndex: Math.max(0, indexed.findIndex((item) => item.isCorrect)),
           explanation: q.explanation,
         });
       }
     }
-
-    // Also include crisp card-based quiz questions from easy/medium flashcard decks
-    const cleanText = (s: string) => s.replace(/\*\*/g, '').trim();
-    const cardAnswers = unit.flashcardDecks
-      .flatMap((d) => d.cards)
-      .map((c) => cleanText(c.back))
-      .filter((txt) => txt.length > 0 && txt.length <= 95);
-
-    if (cardAnswers.length >= 6) {
-      for (const deck of unit.flashcardDecks.slice(0, 2)) {
-        for (const card of deck.cards.slice(0, 12)) {
-          const prompt = cleanText(card.front);
-          const answer = cleanText(card.back);
-          const key = prompt.toLowerCase();
-          if (seenPrompts.has(key) || answer.length > 95) continue;
-
-          const distractors: string[] = [];
-          for (let attempt = 0; attempt < 24 && distractors.length < 3; attempt++) {
-            const candidate = cardAnswers[Math.floor(rng() * cardAnswers.length)];
-            if (
-              candidate &&
-              candidate !== answer &&
-              !distractors.includes(candidate)
-            ) {
-              distractors.push(candidate);
-            }
-          }
-          if (distractors.length < 3) continue;
-
-          seenPrompts.add(key);
-          const combined = [answer, ...distractors];
-          // Deterministic or rng-driven position for correct option
-          const targetIdx = Math.floor(rng() * combined.length);
-          const swapped = [...combined];
-          [swapped[0], swapped[targetIdx]] = [swapped[targetIdx], swapped[0]];
-
-          pool.push({
-            id: `fcq-${card.id}`,
-            unitId: test.id,
-            unitLabel,
-            prompt,
-            options: swapped,
-            correctIndex: targetIdx,
-            explanation: `Richtige Antwort: ${answer}`,
-          });
-        }
-      }
-    }
   }
 
-  // Fisher-Yates shuffle
+  // Fisher-Yates shuffle across the full topic pool
   for (let i = pool.length - 1; i > 0; i -= 1) {
     const j = Math.floor(rng() * (i + 1));
     [pool[i], pool[j]] = [pool[j], pool[i]];
@@ -561,3 +540,59 @@ export function buildGameQuestionPool(
 
   return pool;
 }
+
+/**
+ * Draws the next question for Endless Mode, reshuffling the full pool with
+ * fresh option ordering when a full cycle completes so runs stay unpredictable.
+ */
+export function drawNextGameQuestion(
+  state: {
+    questionPool: GameQuestion[];
+    questionCursor: number;
+    lastQuestionId?: string;
+  },
+  tests: TestItem[],
+  selectedUnitId: string,
+  rng: () => number = Math.random
+): {
+  question: GameQuestion;
+  questionPool: GameQuestion[];
+  questionCursor: number;
+  lastQuestionId: string;
+} {
+  let pool = state.questionPool;
+  let cursor = state.questionCursor;
+
+  if (pool.length === 0 || cursor >= pool.length) {
+    pool = buildGameQuestionPool(tests, selectedUnitId, rng);
+    cursor = 0;
+    // Avoid immediate back-to-back repeat across cycle boundary
+    if (pool.length > 1 && state.lastQuestionId && pool[0].id === state.lastQuestionId) {
+      [pool[0], pool[1]] = [pool[1], pool[0]];
+    }
+  }
+
+  const question = pool[cursor] ?? {
+    id: 'fallback-bio',
+    unitId: selectedUnitId,
+    unitLabel: '3BT1 Anatomie',
+    prompt: 'Welches Gewebe verleiht dem Körper Form und stützt bzw. verbindet Organe?',
+    options: [
+      'Binde- und Stützgewebe',
+      'Epithelgewebe',
+      'Nervengewebe',
+      'Muskelgewebe',
+    ],
+    correctIndex: 0,
+    explanation:
+      'Binde- und Stützgewebe sorgt durch seine reichhaltige Interzellularsubstanz für Halt, Schutz und Verbindung im Körper.',
+  };
+
+  return {
+    question,
+    questionPool: pool,
+    questionCursor: cursor + 1,
+    lastQuestionId: question.id,
+  };
+}
+

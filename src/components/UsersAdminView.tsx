@@ -33,6 +33,7 @@ import {
   formatTimeoutRemaining,
 } from '../utils/validation';
 import { AvatarCanvas } from './AvatarCanvas';
+import { PlayerTitleBadge } from './PlayerTitleBadge';
 
 interface UsersAdminViewProps {
   users: AdminUserEntry[];
@@ -217,11 +218,12 @@ function UserAdminCard({
               </span>
             )}
           </div>
-          <div className="mb-1">
-            {titleText ? (
-              <span className={`player-title ${titleGlow || 'glow-cyber'}`}>
-                {titleText}
-              </span>
+          <div className="mb-1 pt-0.5">
+            {titleText.trim() ? (
+              <PlayerTitleBadge
+                text={titleText}
+                glow={titleGlow || 'glow-cyber'}
+              />
             ) : (
               <span className="text-xs text-slate-400">Kein Titel vergeben</span>
             )}
@@ -357,20 +359,31 @@ function UserAdminCard({
           className="w-full min-h-[42px] px-3 py-2 border border-slate-300 rounded-xl text-sm bg-white"
         />
         <div className="flex flex-wrap gap-1.5 mt-2">
-          {TITLE_PRESETS.map((preset) => (
-            <button
-              key={preset.text}
-              type="button"
-              onClick={() => {
-                setSavedNotice(null);
-                setTitleText(preset.text);
-                setTitleGlow(preset.glow);
-              }}
-              className="min-h-[36px] text-xs font-semibold px-2.5 py-1 rounded-xl border border-[#d8e6df] bg-[#f4f7f6] text-[#0b2545] hover:bg-emerald-50 cursor-pointer"
-            >
-              {preset.text}
-            </button>
-          ))}
+          {TITLE_PRESETS.map((preset) => {
+            const isSelected =
+              titleText.trim() === preset.text && titleGlow === preset.glow;
+            const isRoyal = preset.glow === 'glow-royal-ruby';
+            return (
+              <button
+                key={preset.text}
+                type="button"
+                onClick={() => {
+                  setSavedNotice(null);
+                  setTitleText(preset.text);
+                  setTitleGlow(preset.glow);
+                }}
+                className={`min-h-[36px] text-xs font-semibold px-2.5 py-1 rounded-xl border transition-colors cursor-pointer ${
+                  isSelected
+                    ? 'border-[#0b2545] bg-[#0b2545] text-white'
+                    : isRoyal
+                    ? 'border-amber-300 bg-amber-50/75 text-[#0b2545] hover:bg-amber-100/80'
+                    : 'border-[#d8e6df] bg-[#f4f7f6] text-[#0b2545] hover:bg-emerald-50'
+                }`}
+              >
+                {preset.text}
+              </button>
+            );
+          })}
         </div>
       </div>
 

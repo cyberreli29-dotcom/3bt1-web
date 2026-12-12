@@ -14,7 +14,12 @@ import {
   XCircle,
 } from 'lucide-react';
 import type { TestItem } from '../../types';
+import { useAuth } from '../../context/AuthContext';
 import { gameAudio } from '../../game/gameAudio';
+import {
+  normalizeGameLeaderboardCategory,
+  readAllLocalCategoryHighScores,
+} from '../../game/gameLeaderboard';
 import {
   applyFlapImpulse,
   buildGameQuestionPool,
@@ -24,6 +29,7 @@ import {
   chooseEnemyKindForPhase,
   createInitialPlayer,
   createNonOverlappingEnemy,
+  drawNextGameQuestion,
   getDifficultyPhase,
   isBirdWingsDown,
   PHYSICS_CONFIG,
@@ -46,12 +52,15 @@ import {
   preloadAllGameSprites,
   type LoadedSprites,
 } from '../../game/spriteLoader';
+import { upsertGameLeaderboardEntry } from '../../services/firestoreService';
 import { notifyProgressUpdated } from '../../utils/progressSync';
+import { GameLeaderboardOverlay } from './GameLeaderboardOverlay';
 
 interface BioFlyGameModalProps {
   open: boolean;
   tests: TestItem[];
   initialUnitId?: string;
+  initialShowLeaderboard?: boolean;
   onClose: () => void;
 }
 
@@ -122,18 +131,57 @@ export function BioFlyGameModal({
   open,
   tests,
   initialUnitId,
+  initialShowLeaderboard = false,
   onClose,
 }: BioFlyGameModalProps) {
+  const { user, profile, isAdmin, isEarlyAccess } = useAuth();
   const playableUnits = useMemo(() => extractPlayableUnits(tests), [tests]);
   const [selectedUnitId, setSelectedUnitId] = useState<string>(
     initialUnitId || playableUnits[0]?.id || 'all'
   );
+  const [leaderboardOpen, setLeaderboardOpen] = useState(false);
+  const leaderboardOpenRef = useRef(false);
+  leaderboardOpenRef.current = leaderboardOpen;
+  const sessionSyncedScoresRef = useRef<Record<string, number>>({});
 
   useEffect(() => {
     if (open) {
       setSelectedUnitId(initialUnitId || playableUnits[0]?.id || 'all');
+      setLeaderboardOpen(Boolean(initialShowLeaderboard));
+    } else {
+      setLeaderboardOpen(false);
     }
-  }, [open, initialUnitId, playableUnits]);
+  }, [open, initialUnitId, initialShowLeaderboard, playableUnits]);
+
+  const syncCategoryRecordRemote = useCallback(
+    (unitId: string, bestScore: number) => {
+      if (!user || !profile || isEarlyAccess || bestScore < 1) return;
+      const categoryId = normalizeGameLeaderboardCategory(unitId);
+      const prevSynced = sessionSyncedScoresRef.current[categoryId] ?? 0;
+      if (bestScore <= prevSynced) return;
+      sessionSyncedScoresRef.current[categoryId] = bestScore;
+      void upsertGameLeaderboardEntry({
+        profile,
+        isAdmin,
+        categoryId,
+        bestScore,
+      }).catch(() => {
+        delete sessionSyncedScoresRef.current[categoryId];
+      });
+    },
+    [user, profile, isAdmin, isEarlyAccess]
+  );
+
+  // Sync existing local category records once per open when signed in
+  useEffect(() => {
+    if (!open || !user || !profile || isEarlyAccess) return;
+    const localScores = readAllLocalCategoryHighScores();
+    for (const [catId, scoreVal] of Object.entries(localScores)) {
+      if (scoreVal > 0) {
+        syncCategoryRecordRemote(catId, scoreVal);
+      }
+    }
+  }, [open, user, profile, isEarlyAccess, syncCategoryRecordRemote]);
 
   const [screenState, setScreenState] = useState<GameScreenState | 'PAUSED'>('LOADING');
   const [loadProgress, setLoadProgress] = useState(0);
@@ -218,6 +266,7 @@ export function BioFlyGameModal({
     gate: null as GateEntity | null,
     questionPool: [] as GameQuestion[],
     questionCursor: 0,
+    lastQuestionId: undefined as string | undefined,
     particles: Array.from({ length: PARTICLE_POOL_SIZE }, (): PooledParticle => ({
       active: false,
       x: 0,
@@ -253,6 +302,7 @@ export function BioFlyGameModal({
     setHighScore(readHighScore(selectedUnitId));
     simRef.current.questionPool = buildGameQuestionPool(tests, selectedUnitId);
     simRef.current.questionCursor = 0;
+    simRef.current.lastQuestionId = undefined;
   }, [selectedUnitId, tests]);
 
   // Preload sprites & active loading screen backdrop cleanly
@@ -369,6 +419,7 @@ export function BioFlyGameModal({
       }
       if (nextBest > 0) {
         notifyProgressUpdated();
+        syncCategoryRecordRemote(selectedUnitId, nextBest);
       }
       setHighScore(nextBest);
       setDefeatReason(reason);
@@ -376,7 +427,7 @@ export function BioFlyGameModal({
       setSelectedAnswerIdx(null);
       setScreenState('GAME_OVER');
     },
-    [selectedUnitId]
+    [selectedUnitId, syncCategoryRecordRemote]
   );
 
   const triggerDeathSequence = useCallback(
@@ -416,6 +467,7 @@ export function BioFlyGameModal({
     }
     sim.questionPool = buildGameQuestionPool(tests, selectedUnitId);
     sim.questionCursor = 0;
+    sim.lastQuestionId = undefined;
     sim.player = createInitialPlayer(sim.height, sim.width);
     sim.enemies = [];
     sim.gate = null;
@@ -436,6 +488,7 @@ export function BioFlyGameModal({
     setDefeatReason('');
     setActiveQuestion(null);
     setSelectedAnswerIdx(null);
+    setLeaderboardOpen(false);
     sim.state = 'PLAYING';
     setScreenState('PLAYING');
     canvasRef.current?.focus();
@@ -461,25 +514,12 @@ export function BioFlyGameModal({
 
   const openQuizGate = useCallback(() => {
     const sim = simRef.current;
-    if (sim.questionPool.length === 0) {
-      sim.questionPool = buildGameQuestionPool(tests, selectedUnitId);
-    }
-    const pool = sim.questionPool;
-    const question =
-      pool.length > 0
-        ? pool[sim.questionCursor % pool.length]
-        : {
-            id: 'fallback-bio',
-            unitId: selectedUnitId,
-            unitLabel: '3BT1 Anatomie',
-            prompt: 'Welches Gewebe stützt den Körper und verbindet Organe?',
-            options: ['Binde- und Stützgewebe', 'Epithelgewebe', 'Nervengewebe', 'Muskelgewebe'],
-            correctIndex: 0,
-            explanation: 'Binde- und Stützgewebe sorgt für Halt, Schutz und Struktur im Körper.',
-          };
-    sim.questionCursor += 1;
+    const drawn = drawNextGameQuestion(sim, tests, selectedUnitId);
+    sim.questionPool = drawn.questionPool;
+    sim.questionCursor = drawn.questionCursor;
+    sim.lastQuestionId = drawn.lastQuestionId;
     sim.state = 'QUIZ_GATE';
-    setActiveQuestion(question);
+    setActiveQuestion(drawn.question);
     setSelectedAnswerIdx(null);
     setScreenState('QUIZ_GATE');
     gameAudio.playScore();
@@ -519,6 +559,7 @@ export function BioFlyGameModal({
       writeHighScore(selectedUnitId, newScore);
       setHighScore(newScore);
       notifyProgressUpdated();
+      syncCategoryRecordRemote(selectedUnitId, newScore);
     }
     setScore(newScore);
     setGatesCleared(sim.gatesCleared);
@@ -536,7 +577,7 @@ export function BioFlyGameModal({
     sim.state = 'PLAYING';
     setScreenState('PLAYING');
     canvasRef.current?.focus();
-  }, [emitParticleBurst, selectedUnitId]);
+  }, [emitParticleBurst, selectedUnitId, syncCategoryRecordRemote]);
 
   const handleTogglePause = useCallback(() => {
     const sim = simRef.current;
@@ -560,7 +601,7 @@ export function BioFlyGameModal({
 
   // Keyboard bindings
   useEffect(() => {
-    if (!open) return;
+    if (!open || leaderboardOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
         if (simRef.current.state === 'PLAYING') {
@@ -641,6 +682,7 @@ export function BioFlyGameModal({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
     open,
+    leaderboardOpen,
     activeQuestion,
     selectedAnswerIdx,
     triggerFlap,
@@ -702,6 +744,7 @@ export function BioFlyGameModal({
     let skyCachePhase: DifficultyPhase['level'] | 0 = 0;
     let staticFrameRendered = false;
     let lastRenderedState: GameScreenState | 'PAUSED' = 'LOADING';
+    let lastWasStatic = false;
 
     const ensureSkyCache = (
       w: number,
@@ -1050,9 +1093,16 @@ export function BioFlyGameModal({
       const ctx = canvas?.getContext('2d');
       if (!canvas || !ctx) return;
 
-      if (sim.state !== lastRenderedState) {
+      const isStaticModal =
+        leaderboardOpenRef.current ||
+        sim.state === 'PAUSED' ||
+        sim.state === 'QUIZ_GATE' ||
+        sim.state === 'GAME_OVER';
+
+      if (sim.state !== lastRenderedState || isStaticModal !== lastWasStatic) {
         staticFrameRendered = false;
         lastRenderedState = sim.state;
+        lastWasStatic = isStaticModal;
       }
 
       // Skip canvas work while hidden behind loading screen
@@ -1083,10 +1133,6 @@ export function BioFlyGameModal({
       }
 
       // Freeze static modal states after rendering once (once shake & burst finish)
-      const isStaticModal =
-        sim.state === 'PAUSED' ||
-        sim.state === 'QUIZ_GATE' ||
-        sim.state === 'GAME_OVER';
       if (isStaticModal && staticFrameRendered && sim.shakeTimer === 0 && !hasActiveParticles) {
         return;
       }
@@ -1613,6 +1659,23 @@ export function BioFlyGameModal({
                 {activeUnitLabel}
               </span>
 
+              {(screenState === 'READY' || screenState === 'PAUSED' || screenState === 'GAME_OVER') && (
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    setLeaderboardOpen(true);
+                  }}
+                  aria-label="Bestenliste öffnen"
+                  title="Bestenliste"
+                  className="w-11 h-11 rounded-xl border border-amber-300/45 text-amber-200 flex items-center justify-center cursor-pointer shadow-md transition-colors hover:bg-white/15"
+                  style={{ backgroundColor: 'rgba(11, 37, 69, 0.88)' }}
+                >
+                  <Trophy className="w-4 h-4" />
+                </button>
+              )}
+
               {(screenState === 'PLAYING' || screenState === 'PAUSED') && (
                 <button
                   type="button"
@@ -1717,7 +1780,7 @@ export function BioFlyGameModal({
                 <div className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">
                   Thema für Wissens-Stränge wählen
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   {playableUnits.map((unit) => {
                     const active = selectedUnitId === unit.id;
                     return (
@@ -1733,7 +1796,7 @@ export function BioFlyGameModal({
                       >
                         <div className="truncate">{unit.shortLabel}</div>
                         <div className={`text-[11px] font-normal ${active ? 'text-emerald-200' : 'text-slate-500'}`}>
-                          {unit.questionCount}+ Fragen
+                          {unit.questionCount} Fragen
                         </div>
                       </button>
                     );
@@ -1749,21 +1812,31 @@ export function BioFlyGameModal({
                   >
                     <div className="truncate">Alle Einheiten</div>
                     <div className={`text-[11px] font-normal ${selectedUnitId === 'all' ? 'text-emerald-200' : 'text-slate-500'}`}>
-                      Gemischter Pool
+                      {playableUnits.reduce((sum, u) => sum + u.questionCount, 0)} Fragen · Gemischt
                     </div>
                   </button>
                 </div>
               </div>
 
-              <button
-                type="button"
-                data-start="true"
-                onClick={startRun}
-                className="w-full min-h-[52px] rounded-2xl bg-[#0d9488] hover:bg-[#0f766e] text-white font-display text-base sm:text-lg font-extrabold flex items-center justify-center gap-2 cursor-pointer shadow-lg transition-colors"
-              >
-                <Play className="w-5 h-5 fill-current" />
-                <span>Flug starten</span>
-              </button>
+              <div className="flex flex-col sm:flex-row gap-2.5">
+                <button
+                  type="button"
+                  data-start="true"
+                  onClick={startRun}
+                  className="flex-1 min-h-[52px] rounded-2xl bg-[#0d9488] hover:bg-[#0f766e] text-white font-display text-base sm:text-lg font-extrabold flex items-center justify-center gap-2 cursor-pointer shadow-lg transition-colors"
+                >
+                  <Play className="w-5 h-5 fill-current" />
+                  <span>Flug starten</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLeaderboardOpen(true)}
+                  className="min-h-[52px] px-4 rounded-2xl border-2 border-[#d8e6df] bg-slate-50 hover:bg-amber-50 hover:border-amber-300 text-[#0b2545] font-display text-sm sm:text-base font-bold flex items-center justify-center gap-2 cursor-pointer transition-colors shrink-0"
+                >
+                  <Trophy className="w-4 h-4 text-amber-600" />
+                  <span>Bestenliste</span>
+                </button>
+              </div>
 
               <p className="mt-3.5 text-center text-[11px] sm:text-xs font-medium text-slate-500">
                 Klick / Tippen / Leertaste = Steigen · P = Pause · F = Vollbild
@@ -2026,6 +2099,14 @@ export function BioFlyGameModal({
                 </button>
                 <button
                   type="button"
+                  onClick={() => setLeaderboardOpen(true)}
+                  className="min-h-[50px] px-4 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 font-display font-bold text-sm flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Trophy className="w-4 h-4 text-amber-600" />
+                  <span>Bestenliste</span>
+                </button>
+                <button
+                  type="button"
                   onClick={onClose}
                   className="min-h-[50px] px-5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-sm cursor-pointer"
                 >
@@ -2035,6 +2116,12 @@ export function BioFlyGameModal({
             </div>
           </div>
         )}
+
+        <GameLeaderboardOverlay
+          open={leaderboardOpen}
+          initialCategoryId={normalizeGameLeaderboardCategory(selectedUnitId)}
+          onClose={() => setLeaderboardOpen(false)}
+        />
       </div>
     </div>
   );

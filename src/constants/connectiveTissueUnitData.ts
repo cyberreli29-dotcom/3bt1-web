@@ -1128,7 +1128,7 @@ export const BINDEGEWEBE_LEARNING_UNIT: LearningUnitContent = {
   unitCode: 'Lerneinheit 02 · Anatomie',
   summaryKind: 'connective_tissue',
   summaryTitle: 'Histologie: Binde-, Fett- & Stützgewebe',
-  summaryBadge: 'Prüfungs-Synthese · Alle 23 PowerPoint-Folien & Einteilung',
+  summaryBadge: 'Lernzusammenfassung · 4 Kapitel',
   heroImageUrl: '/src/assets/images/anatomy_connective_hero_1797068823280.jpg',
   heroImageAlt: 'Wissenschaftliche Illustration: Kollagenfasern, Fettzellen und hyaline Knorpelmatrix',
   quickTileSummarySubtitle: 'Matrix, Fett, Knorpel & Fasern',
@@ -1340,127 +1340,161 @@ export const BINDEGEWEBE_LEARNING_UNIT: LearningUnitContent = {
     ],
   },
   summaryIntro:
-    'Alle 23 PowerPoint-Folien und die komplette 35-minütige Thialer-Vorlesung zur Histologie des Binde-, Fett- und Stützgewebes sind hier 1:1 prüfungsfertig zusammengefasst — von Zellen, Stoffaustausch und Fett-Hormonen bis zu Knorpel-Diffusion und den 4 Bindegewebsarten.',
+    'Die gesamte Histologie des Binde-, Fett- und Stützgewebes in 4 klar gegliederten Kapiteln — von der Interzellularsubstanz und den Faserarten über weißes und braunes Fettgewebe bis zu den drei Knorpeltypen und den vier Bindegewebsarten.',
   summarySections: [
     {
       id: 'ct-sec-1',
       number: '01',
-      title: 'Histologie, 4 Grundgewebe & Interzellularsubstanz (Folien 1–4)',
-      lead: 'Bindegewebe ist sowohl Oberbegriff (gibt dem Körper Form) als auch ein eigener Unterzweig — gemeinsam haben alle drei Gewebe sehr wenige ortsständige Zellen und viel Interzellularsubstanz.',
+      title: 'Histologie, Grundgewebe & Interzellularsubstanz',
+      lead: 'Bindegewebe ist sowohl Oberbegriff für formgebende Gewebe als auch eine eigene Untergruppe — typisch sind wenige ortsständige Zellen und sehr viel Interzellularsubstanz (Matrix).',
+      images: [
+        {
+          url: '/src/assets/images/anatomy_connective_hero_1797068823280.jpg',
+          alt: 'Histologische Illustration aus Kollagenfasern, Fettzellen, Knorpelzellen in Lakunen und Blutgefäß',
+          caption:
+            'Zusammenspiel der Gewebe: Kollagen- und retikuläre Fasern, Fettzellen, Knorpelmatrix mit Chondrozyten und versorgendes Bindegewebe.',
+        },
+      ],
+      visualWidget: 'ct_steel_concrete',
       keyPoints: [
+        {
+          term: 'Die 4 Grundgewebe & 3 Zweige',
+          detail:
+            'Grundgewebe: Epithel-, Binde-/Stütz-, Muskel- und Nervengewebe. Das Binde- und Stützgewebe teilt sich in Fettgewebe (polstert & speichert), Stützgewebe (Knorpel & Knochen) sowie eigentliches Bindegewebe (verbindet & stützt Organe).',
+        },
         {
           term: 'Ortsständige vs. mobile Zellen',
           detail:
-            'Fettzellen, Knochen-/Knorpelzellen und Fibrozyten bleiben fest am Ort und bilden tonnenweise Interzellularsubstanz; Abwehrzellen wie Makrophagen wandern dagegen mobil durch das Gewebe.',
+            'Ortsständige Zellen (Adipozyten, Chondrozyten/Osteozyten, Fibrozyten — im Unterricht teils auch „Fibrinozyten“ genannt) bilden die Matrix. Abwehrzellen wie Makrophagen wandern dagegen mobil durch das Gewebe.',
         },
         {
-          term: 'Die 3 Hauptäste der Einteilung',
+          term: 'Grundsubstanz („Beton“) & Stoffaustausch',
           detail:
-            'Fettgewebe polstert & speichert, Stützgewebe stützt (Knochen & Knorpel = Skelett) und eigentliches Bindegewebe verbindet Organe untereinander.',
+            'Besteht aus Wasser, Glykoproteinen (Protein + Kohlenhydrate) und Proteoglykanen (Protein + Polysaccharide). Proteoglykane binden viel Wasser → gelartige Konsistenz für die Diffusion zwischen Blutkapillaren und Zellen.',
         },
         {
-          term: 'Grundsubstanz = „Beton“ & Stoffaustausch',
+          term: 'Die 3 Faserarten („Stahlarmierung“)',
           detail:
-            'Besteht aus Wasser, Glykoproteinen (Protein + Kohlenhydrate) und Proteoglykanen (Protein + Polysaccharide). Sie binden Wasser → zähflüssig und ermöglichen den Stoffaustausch zwischen Zellen und Blut.',
-        },
-        {
-          term: 'Fasern = „Stahlarmierung“',
-          detail:
-            'Kollagenfasern (sehr zugfest: Sehnen/Bänder), elastische Fasern (dehnbar: Arterienwände federn den Pulsschlag ab, ohne zu reißen) und retikuläre Fasern (netzartig, halten z. B. Fettzellen zusammen).',
+            'Kollagenfasern (extrem zugfest: Sehnen, Bänder), elastische Fasern (reversibel dehnbar: große Arterien federn den Pulsschlag ab) und retikuläre Fasern (zartes 3D-Netzwerk um Fettzellen und in Lymphorganen).',
         },
       ],
       examTip:
-        'Das Stahlbeton-Bild (Abb. 1) + Arterien-Beispiel sitzt in Prüfungen besonders oft: Grundsubstanz = Beton (Stoffaustausch), Kollagen = zugfest, Elastisch = Arterien beim Pulsschlag!',
+        'Das Stahlbeton-Prinzip sitzt besonders oft in Prüfungen: Grundsubstanz = druckfester „Beton“ (Wasserbindung & Stoffaustausch); Kollagenfasern = zugfester „Stahl“; elastische Fasern = Dehnbarkeit (z. B. Arterienwand).',
     },
     {
       id: 'ct-sec-2',
       number: '02',
-      title: 'Fettgewebe: Weißes & Braunes Fett (Folien 5–8)',
-      lead: 'Kugelförmige Fettzellen besitzen eine große Fettvakuole, die den Zellkern ganz an den Zellrand drückt — und entgegen alter Annahmen sind sie hochgradig stoffwechselaktiv.',
+      title: 'Fettgewebe: Weißes & Braunes Fett',
+      lead: 'Weiße Fettzellen besitzen eine einzige große Fettvakuole, die den Zellkern flach an den Rand drückt („Siegelringform“) — zugleich ist Fettgewebe ein aktives endokrines Organ.',
+      images: [
+        {
+          url: '/src/assets/images/anatomy_adipose_tissue_1797097869136.jpg',
+          alt: 'Histologischer Vergleich zwischen univakuolärem weißem Fettgewebe links und plurivakuolärem braunem Fettgewebe rechts',
+          caption:
+            'Links: Weißes Fettgewebe mit einer großen Fettvakuole und randständigem Zellkern. Rechts: Braunes Fettgewebe mit vielen kleinen Fetttröpfchen und zahlreichen Mitochondrien.',
+        },
+      ],
       keyPoints: [
         {
           term: 'Stoffwechselaktiv: Östrogen, Leptin & Zytokine',
           detail:
-            'Fettzellen bilden Östrogen, das Appetit-/Sättigungshormon Leptin (dauerhaft hohe Werte stören das Sättigungsgefühl) sowie entzündungsfördernde Zytokine.',
+            'Fettgewebe ist nicht passiv, sondern bildet Hormone und Botenstoffe: Östrogene, das Sättigungshormon Leptin (bei starkem Übergewicht kann eine Leptinresistenz trotz hoher Spiegel das Sättigungsgefühl stören) sowie entzündungsfördernde Zytokine.',
         },
         {
           term: 'Weißes Fett → Speicherfett (Depotfett)',
           detail:
-            'Isoliert den Körper vor Wärmeverlust und dient als großer Energieträger. Sammelt es sich zwischen inneren Organen an (viszerales Fett), kann es die Durchblutung abdrücken.',
+            'Isoliert gegen Wärmeverlust und dient als langfristiger Energiespeicher. Stark ausgeprägtes viszerales Fett zwischen den Bauchorganen fördert Entzündungsbotenstoffe und kann Organe bzw. Gefäße mechanisch einengen.',
         },
         {
           term: 'Weißes Fett → Baufett (Niere & Augenhöhle)',
           detail:
-            'Polstert Organe mechanisch ab: die Nierenkapsel verhindert ein Abknicken der Gefäße, Fett in der Augenhöhle hält die Augäpfel (Abbau bei extremen Nulldiäten → eingefallene Augen).',
+            'Polstert Organe mechanisch ab — z. B. Fettkapsel der Niere (schützt vor Abknicken der Gefäße) und Fettkörper der Augenhöhle (wird erst bei extremer Unterernährung abgebaut → eingefallene Augen).',
         },
         {
-          term: 'Braunes Fett → Wärmebildung (Abb. 4)',
+          term: 'Braunes Fett → Wärmebildung (Thermogenese)',
           detail:
-            'Erzeugt direkt Wärme (Thermogenese) und schützt als „Babyspeck“ Säuglinge vor Auskühlung; der Anteil sinkt mit zunehmendem Alter.',
+            'Plurivakuolär und reich an Mitochondrien: erzeugt über das Protein UCP1 direkt Wärme statt ATP — besonders wichtig als schützender „Babyspeck“ bei Säuglingen; beim Erwachsenen nur noch in kleinen Resten vorhanden.',
         },
       ],
       examTip:
-        'Speicherfett (isoliert & Energie) vs. Baufett (polstert z. B. Niere & Augenhöhle — wird erst bei extremer Unterernährung angegriffen) sauber trennen!',
+        'Speicherfett (isoliert & Energiespeicher) sauber vom Baufett (mechanischer Schutzpolster für Niere, Augenhöhle und Fußsohle) unterscheiden!',
     },
     {
       id: 'ct-sec-3',
       number: '03',
-      title: 'Stützgewebe: Die 3 Knorpeltypen & der Gefäß-Merksatz (Folien 9–15)',
-      lead: 'Chondrozyten enthalten viel Glykogen und teilen sich fast nur im Jugendalter — der Knorpel wirkt durch wasserbindende Grundsubstanz wie ein „Schwamm zwischen den Gelenken“.',
+      title: 'Stützgewebe: Die 3 Knorpeltypen & Versorgung',
+      lead: 'Knorpelzellen (Chondrozyten) liegen in kleinen Knorpelhöhlen (Lakunen), enthalten viel Glykogen und wirken dank wasserreicher Matrix wie ein elastischer Stoßdämpfer.',
+      images: [
+        {
+          url: '/src/assets/images/anatomy_cartilage_types_1797097868853.jpg',
+          alt: 'Histologischer Vergleich der drei Knorpeltypen: Faserknorpel, elastischer Knorpel und hyaliner Knorpel',
+          caption:
+            'Von links nach rechts: Faserknorpel (dichte Kollagenbündel), elastischer Knorpel (verzweigtes elastisches Fasernetz) und hyaliner Knorpel (glasige Grundsubstanz mit Knorpelzell-Paaren).',
+        },
+      ],
       keyPoints: [
         {
-          term: 'Faserknorpel (Abb. 6–8)',
+          term: 'Faserknorpel (druck- & scherfest)',
           detail:
-            'Viele zugfeste Kollagenfasern gegen mechanische Druck- und Scherkräfte. Vorkommen: Innen- und Außenmeniskus im Knie sowie Bandscheiben zwischen den Wirbelkörpern.',
+            'Dichte Bündel aus Kollagenfasern für höchste mechanische Belastbarkeit. Vorkommen: Innen- und Außenmeniskus im Kniegelenk, Bandscheiben (Anulus fibrosus) sowie Schambeinfuge (Symphyse).',
         },
         {
-          term: 'Elastischer Knorpel (Abb. 8–11)',
+          term: 'Elastischer Knorpel (biegeelastisch)',
           detail:
-            'Dichtes Netz elastischer Fasern → kehrt nach Verformung sofort zurück. Vorkommen: Ohrmuschel (Schnipp-Test) und Kehlkopf inkl. Kehldeckel (schützt Luftröhre beim Schlucken).',
+            'Dichtes Netz aus elastischen Fasern → kehrt nach Verformung sofort in die Ausgangsform zurück. Vorkommen: Ohrmuschel, äußerer Gehörgang und Kehldeckel (Epiglottis, verschließt die Luftröhre beim Schlucken).',
         },
         {
-          term: 'Hyaliner Knorpel (Abb. 12–14)',
+          term: 'Hyaliner Knorpel (glasig-glatt)',
           detail:
-            'Sowohl elastisch als auch druckfest; Fasern sind im Lichtmikroskop unsichtbar. Vorkommen: Gelenkflächen, Luftröhrenspangen, Nasenscheidewand und Rippenknorpel (verhindert Reiben beim Atmen).',
+            'Häufigster Knorpeltyp; zugleich druckfest und elastisch. Seine feinen Kollagenfasern (Typ II) sind im Lichtmikroskop unsichtbar. Vorkommen: Gelenkflächen, Rippenknorpel, Luftröhrenspangen (Trachea) und Nasenscheidewand.',
         },
         {
-          term: 'VERY IMPORTANT TO KNOW (Folie 15)',
+          term: 'Keine Blutgefäße → Ernährung über Diffusion',
           detail:
-            'Knorpel besitzen KEINE Blutgefäße! Versorgung läuft wie beim Schwamm über Diffusion (Auspressen bei Belastung, Vollsaugen bei Entlastung) → deshalb sehr schlechte Regeneration.',
+            'Knorpel besitzt KEINE eigenen Blutgefäße! Er wird per Diffusion ernährt (Gelenkknorpel über Gelenkflüssigkeit/Synovia nach dem Schwamm-Prinzip, sonst über das Perichondrium). Da sich Chondrozyten nach dem Jugendalter kaum teilen, regeneriert Knorpel sehr schlecht.',
         },
       ],
       examTip:
-        'Prüfungs-Klassiker zu Folie 14 & 15: Hyaliner Knorpel hat Fasern, man sieht sie im Lichtmikroskop nur nicht — und KEINE Blutgefäße bedeutet Diffusion + schlechte Regeneration!',
+        'Doppelter Prüfungs-Klassiker: 1. Im hyalinen Knorpel sind Fasern vorhanden, aber im Lichtmikroskop nicht einzeln sichtbar. 2. Keine Blutgefäße bedeutet Ernährung durch Diffusion (Schwamm-Prinzip) und sehr schlechte Regeneration.',
     },
     {
       id: 'ct-sec-4',
       number: '04',
-      title: 'Eigentliches Bindegewebe: Straff, Locker & Retikulär (Folien 16–23)',
-      lead: 'Typische ortsständige Bindegewebszellen heißen Fibrozyten — je nach Faserverlauf entstehen extrem zugfeste Zugbänder, flexible Organpolster oder feine Lymph-Netze.',
+      title: 'Eigentliches Bindegewebe: Straff, Locker & Retikulär',
+      lead: 'Ortsständige Fibrozyten produzieren kollagene oder retikuläre Fasern — je nach Anordnung entstehen zugfeste Sehnen, schützende Kapseln, lockere Verschiebeschichten oder zarte Zellgerüste.',
+      images: [
+        {
+          url: '/src/assets/images/anatomy_connective_fibers_1797097869797.jpg',
+          alt: 'Vier histologische Bindegewebsarten im Raster: straff parallelfaserig, straff geflechtartig, locker und retikulär',
+          caption:
+            'Oben links: Straffes parallelfaseriges BG · Oben rechts: Straffes geflechtartiges BG · Unten links: Lockeres Bindegewebe · Unten rechts: Retikuläres Bindegewebe.',
+        },
+      ],
+      visualWidget: 'ct_tissue_matrix',
       keyPoints: [
         {
-          term: 'Straffes parallelfaseriges Bindegewebe (Abb. 15)',
+          term: 'Straffes parallelfaseriges Bindegewebe',
           detail:
-            'Alle Kollagenfaserbündel laufen parallel in einer Richtung → hält maximaler einachsiger Zugbelastung stand (typisch für Sehnen und Bänder).',
+            'Alle Kollagenfaserbündel verlaufen streng parallel in einer Hauptzugrichtung und halten maximaler einachsiger Zugkraft stand — typisch für Sehnen und Bänder.',
         },
         {
-          term: 'Straffes geflechtartiges Bindegewebe (Abb. 16)',
+          term: 'Straffes geflechtartiges Bindegewebe',
           detail:
-            'Kollagenfaserbündel verlaufen gekreuzt durcheinander in alle Richtungen → schützt Gelenkkapseln, Organkapseln, Lederhaut und Herzklappen vor multidirektionalem Zug.',
+            'Kollagenfaserbündel verlaufen gekreuzt und verflochten in verschiedene Richtungen → schützt vor Zug aus allen Richtungen. Vorkommen: Lederhaut (Dermis), Organkapseln, Gelenkkapseln, harte Hirnhaut (Dura mater), Sklera und Herzklappen.',
         },
         {
-          term: 'Lockeres kollagenes Bindegewebe (Abb. 17)',
+          term: 'Lockeres kollagenes Bindegewebe',
           detail:
-            'Die häufigste Bindegewebsart! Bildet das Stroma der Organe, liegt unter Oberflächenepithelien (führt Gefäße & Nerven) und speichert dank Grundsubstanz viel Wasser (Wassermangel unter Haut → Zellulitis).',
+            'Die häufigste Bindegewebsart! Bildet das Grundgerüst (Stroma) der Organe, liegt unter Epithelien (führt Gefäße & Nerven) und speichert über die Grundsubstanz viel Wasser (Bindegewebsschwäche in der Unterhaut begünstigt Cellulite, umgangssprachlich oft „Zellulitis“).',
         },
         {
-          term: 'Retikuläres Bindegewebe (Abb. 18)',
+          term: 'Retikuläres Bindegewebe',
           detail:
-            'Bildet ein zartes dreidimensionales Fasernetz (Retikulum) als inneres Gerüst lymphatischer Organe: Lymphknoten, Mandeln, Milz und Knochenmark.',
+            'Bildet ein zartes, dreidimensionales Netzwerk (Retikulum) aus Retikulumzellen und Gitterfasern als Gerüst für lymphatische Organe: Lymphknoten, Mandeln, Milz sowie rotes Knochenmark.',
         },
       ],
       examTip:
-        'Aus der Thialer-Vorlesung merken: Herzklappen & Gelenkkapseln = straff geflechtartig; häufigste Art + Stroma + Zellulitis-Bezug = lockeres Bindegewebe; Mandeln/Milz/Lymphknoten = retikulär!',
+        'Fundorte sicher zuordnen: Sehnen/Bänder = straff parallelfaserig; Herzklappen, Lederhaut & Gelenkkapseln = straff geflechtartig; Organ-Stroma & häufigste Art = lockeres Bindegewebe; Lymphknoten, Milz & Mandeln = retikulär.',
     },
   ],
   flashcardDecks: [
@@ -2101,5 +2135,5 @@ export const BINDEGEWEBE_LEARNING_UNIT: LearningUnitContent = {
     createRandomizedVariantFromPool([VARIANT_A, VARIANT_B], 1),
   ],
   sourceNote:
-    'Erstellt 1:1 aus allen 23 PowerPoint-Folien („Histologie – Binde-, Fett- und Stützgewebe“) sowie den 4 NotebookLM-Sets.',
+    'Fachlich geprüfte Lernzusammenfassung der Lerneinheit „Histologie: Binde-, Fett- & Stützgewebe“ (Klasse 3BT1 · Anatomie).',
 };

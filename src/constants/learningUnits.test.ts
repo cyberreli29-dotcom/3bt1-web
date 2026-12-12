@@ -228,3 +228,50 @@ describe('Vascular Learning Unit (Lerneinheit 3)', () => {
     assert.equal(mixed.diagramTasks.length, 2);
   });
 });
+
+describe('Chapter-based Lernzusammenfassung across all 3 learning units', () => {
+  it('orders all chapters sequentially, attaches existing chapter images, and omits Folie/PowerPoint clutter', () => {
+    const units = CURATED_TESTS.map((t) => t.unit).filter(
+      (u): u is NonNullable<typeof u> => Boolean(u)
+    );
+    assert.equal(units.length, 3);
+
+    const forbiddenPattern = /\b(folie|folien|powerpoint)\b/i;
+
+    for (const unit of units) {
+      assert.ok(unit.summaryBadge && !forbiddenPattern.test(unit.summaryBadge));
+      assert.ok(!forbiddenPattern.test(unit.summaryIntro));
+      assert.ok(!forbiddenPattern.test(unit.sourceNote));
+      assert.ok(unit.summarySections.length >= 4);
+
+      unit.summarySections.forEach((sec, idx) => {
+        const expectedNum = String(idx + 1).padStart(2, '0');
+        assert.equal(
+          sec.number,
+          expectedNum,
+          `${unit.unitCode}: expected chapter ${expectedNum}, got ${sec.number}`
+        );
+        assert.ok(!forbiddenPattern.test(sec.title), `Unexpected slide word in title: ${sec.title}`);
+        assert.ok(!forbiddenPattern.test(sec.lead), `Unexpected slide word in lead: ${sec.lead}`);
+        if (sec.examTip) {
+          assert.ok(!forbiddenPattern.test(sec.examTip), `Unexpected slide word in examTip: ${sec.examTip}`);
+        }
+        sec.keyPoints.forEach((kp) => {
+          assert.ok(!forbiddenPattern.test(kp.term), `Unexpected slide word in keyPoint term: ${kp.term}`);
+          assert.ok(!forbiddenPattern.test(kp.detail), `Unexpected slide word in keyPoint detail: ${kp.detail}`);
+        });
+
+        assert.ok(
+          sec.images && sec.images.length > 0,
+          `${unit.unitCode} Kapitel ${sec.number} must include at least one illustration`
+        );
+        for (const img of sec.images) {
+          assert.ok(!forbiddenPattern.test(img.caption), `Unexpected slide word in caption: ${img.caption}`);
+          const diskPath = path.resolve(process.cwd(), img.url.replace(/^\//, ''));
+          assert.ok(fs.existsSync(diskPath), `Missing chapter illustration on disk: ${diskPath}`);
+        }
+      });
+    }
+  });
+});
+

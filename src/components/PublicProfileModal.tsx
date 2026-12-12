@@ -1,11 +1,16 @@
 import React, { useEffect, useState } from 'react';
 import { Award, CheckCircle2, ShieldCheck, Trophy, X } from 'lucide-react';
 import { fetchPublicProfileByUid } from '../services/firestoreService';
-import type { AvatarConfig, ChatMessage, PublicProfile } from '../types';
+import type {
+  AvatarConfig,
+  PublicProfile,
+  PublicProfileModalTarget,
+} from '../types';
 import { AvatarCanvas } from './AvatarCanvas';
+import { PlayerTitleBadge } from './PlayerTitleBadge';
 
 interface PublicProfileModalProps {
-  target: ChatMessage | null;
+  target: PublicProfileModalTarget | null;
   onClose: () => void;
 }
 
@@ -16,6 +21,12 @@ export function PublicProfileModal({ target, onClose }: PublicProfileModalProps)
   useEffect(() => {
     if (!target) {
       setRemoteProfile(null);
+      setLoading(false);
+      return;
+    }
+
+    if (target.localProfileFallback) {
+      setRemoteProfile(target.localProfileFallback);
       setLoading(false);
       return;
     }
@@ -90,7 +101,7 @@ export function PublicProfileModal({ target, onClose }: PublicProfileModalProps)
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4"
+      className="fixed inset-0 z-[70] bg-slate-950/65 flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
       aria-label={`Profil von ${displayName}`}
@@ -133,8 +144,11 @@ export function PublicProfileModal({ target, onClose }: PublicProfileModalProps)
             </div>
 
             {displayTitle && (
-              <div>
-                <span className={`player-title ${displayTitleGlow}`}>{displayTitle}</span>
+              <div className="flex justify-center">
+                <PlayerTitleBadge
+                  text={displayTitle}
+                  glow={displayTitleGlow}
+                />
               </div>
             )}
           </div>

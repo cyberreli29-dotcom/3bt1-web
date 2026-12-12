@@ -44,6 +44,7 @@ import { DonateView } from './DonateView';
 import { InboxView } from './InboxView';
 import { MascotAvatar } from './MascotAvatar';
 import { OfflineIndicator, PWAInstallButton } from './PWAInstallButton';
+import { PlayerTitleBadge } from './PlayerTitleBadge';
 import { ProfileView } from './ProfileView';
 import { TestDetailModal } from './TestDetailModal';
 import { TestsView } from './TestsView';
@@ -80,14 +81,16 @@ export function Dashboard() {
   const [tourActive, setTourActive] = useState(false);
   const [gameOpen, setGameOpen] = useState(false);
   const [gameInitialUnitId, setGameInitialUnitId] = useState<string>('all');
+  const [gameOpenLeaderboard, setGameOpenLeaderboard] = useState(false);
 
   const handleSelectTest = useCallback((test: TestItem, initialStep?: StudioStepId) => {
     setSelectedTestStep(initialStep || 'media');
     setSelectedTest(test);
   }, []);
 
-  const handleLaunchGame = useCallback((unitId?: string) => {
+  const handleLaunchGame = useCallback((unitId?: string, openLeaderboard = false) => {
     setGameInitialUnitId(unitId || 'all');
+    setGameOpenLeaderboard(Boolean(openLeaderboard));
     setGameOpen(true);
   }, []);
 
@@ -474,13 +477,12 @@ export function Dashboard() {
                 {profile.username}
               </span>
               {profile.titleText && (
-                <span
-                  className={`hidden md:inline-flex player-title ${
-                    profile.titleGlow || 'glow-cyber'
-                  }`}
-                >
-                  {profile.titleText}
-                </span>
+                <PlayerTitleBadge
+                  text={profile.titleText}
+                  glow={profile.titleGlow || 'glow-cyber'}
+                  size="sm"
+                  className="hidden md:inline-flex"
+                />
               )}
             </button>
 
@@ -796,7 +798,11 @@ export function Dashboard() {
         open={gameOpen}
         tests={tests}
         initialUnitId={gameInitialUnitId}
-        onClose={() => setGameOpen(false)}
+        initialShowLeaderboard={gameOpenLeaderboard}
+        onClose={() => {
+          setGameOpen(false);
+          setGameOpenLeaderboard(false);
+        }}
       />
 
       {lightboxSrc && (

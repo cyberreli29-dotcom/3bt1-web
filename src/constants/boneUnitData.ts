@@ -1029,6 +1029,9 @@ export function createRandomizedVariant(seedNumber = 1): PracticeTestVariant {
 
 export const BONE_LEARNING_UNIT: LearningUnitContent = {
   unitCode: 'Lerneinheit 01 · Anatomie',
+  summaryKind: 'bone',
+  summaryTitle: 'Aufbau & Funktion unserer Knochen',
+  summaryBadge: 'Lernzusammenfassung · 4 Kapitel',
   audioUrl: '/assets/aistudio/Aufbau_und_Funktion_unserer_Knochen_be0fadad.m4a',
   audioTitle: 'NotebookLM Audio-Übersicht: Aufbau & Funktion unserer Knochen',
   audioDurationLabel: 'ca. 1:39 Min.',
@@ -1303,128 +1306,162 @@ export const BONE_LEARNING_UNIT: LearningUnitContent = {
     ],
   },
   summaryIntro:
-    'Alle 12 Folien deiner PowerPoint-Präsentation („KNOCHEN“) und die Inhalte der Audio-Übersicht sind hier 1:1 prüfungsfertig zusammengefasst — inklusive aller lateinischen Fachbegriffe, Eselsbrücken und Röntgen-Hinweise.',
+    'Alle prüfungsrelevanten Grundlagen zu unserem Skelettsystem in 4 logisch aufgebauten Kapiteln — von den vier Hauptfunktionen über den Feinbau des Röhrenknochens und das Längenwachstum bis zu den 5 Knochentypen mit lateinischen Fachbegriffen.',
   summarySections: [
     {
       id: 'sec-1',
       number: '01',
-      title: 'Funktionen des Skeletts (Folie 2)',
-      lead: 'Unser Skelett ist kein passives, totes Gestell, sondern ein lebendes Organsystem — der „Hochsicherheitstresor“ des Körpers.',
+      title: 'Funktionen des Skeletts',
+      lead: 'Unser Skelett ist kein starres, totes Gerüst, sondern ein lebendes, gut durchblutetes Organsystem mit vier zentralen Aufgaben.',
+      images: [
+        {
+          url: '/src/assets/images/anatomy_skeleton_functions_1797097867931.jpg',
+          alt: 'Schädel, Brustkorb (Thorax) um Herz und Lunge, Wirbelsäule und aufgeschnittener Oberschenkelknochen mit Knochenmark',
+          caption:
+            'Schutzfunktion (Schädel & Thorax), Blutbildung im roten Knochenmark und Stützfunktion als passiver Bewegungsapparat.',
+        },
+      ],
       keyPoints: [
         {
-          term: 'Schutz: Thorax & Schädel',
+          term: 'Schutz lebenswichtiger Organe',
           detail:
-            'Der Thorax (Brustkorb) schützt Herz und Lunge; der Schädel schützt das Gehirn; der Wirbelkanal das Rückenmark.',
+            'Der Thorax (Brustkorb) schützt Herz und Lunge, der Schädel umschließt das Gehirn und der Wirbelkanal schützt das Rückenmark.',
         },
         {
-          term: 'Speicher von Ca²⁺ und Phosphat',
+          term: 'Mineralspeicher: Ca²⁺ und Phosphat',
           detail:
-            'Knochen dienen als biochemischer Mineralspeicher für Calcium-Ionen (Ca²⁺) und Phosphat und stabilisieren deren Blutspiegel.',
+            'Knochen speichern Calcium-Ionen (Ca²⁺) und Phosphat als Hydroxylapatit. Das verleiht Druckfestigkeit und reguliert bei Bedarf den Calciumspiegel im Blut.',
         },
         {
-          term: 'Produziert Blutzellen',
+          term: 'Blutbildung (Hämatopoese)',
           detail:
-            'Im roten Knochenmark läuft permanent eine „Fabrik“, die frische rote/weiße Blutzellen und Blutplättchen bildet.',
+            'Im roten Knochenmark entstehen kontinuierlich rote und weiße Blutzellen (Erythrozyten, Leukozyten) sowie Blutplättchen (Thrombozyten).',
         },
         {
           term: 'Passiver Bewegungsapparat',
           detail:
-            'Knochen bilden stabile Hebel für Muskeln (aktiver Bewegungsapparat) und ermöglichen erst gezielte Körperbewegungen.',
+            'Knochen, Gelenke und Bänder bilden stabile Hebelarme, die erst durch den aktiven Bewegungsapparat (Skelettmuskeln über Sehnen) bewegt werden.',
         },
       ],
       examTip:
-        'In der Prüfung alle 4 Stichpunkte nennen: Schutz (Thorax/Schädel), Speicher (Ca²⁺ & Phosphat), Blutzellbildung und passiver Bewegungsapparat!',
+        'In der Prüfung immer alle 4 Hauptfunktionen nennen: Organschutz (Thorax/Schädel/Wirbelkanal), Mineralspeicher (Ca²⁺ & Phosphat), Blutbildung und passiver Bewegungsapparat.',
     },
     {
       id: 'sec-2',
       number: '02',
-      title: 'Aufbau des Röhrenknochens & Schichten (Folie 3–4)',
-      lead: 'Cleverer Leichtbau: Außen extrem dicht und druckfest, innen hohl und schwammartig, um Gewicht zu sparen.',
+      title: 'Aufbau & Schichten des Röhrenknochens',
+      lead: 'Cleveres Leichtbauprinzip: Außen am Schaft extrem dicht und druckfest (Kompakta), innen hohl und an den Gelenkenden schwammartig (Spongiosa).',
+      images: [
+        {
+          url: '/src/assets/images/anatomy_bone_hero_1797007995497.jpg',
+          alt: 'Anatomischer Längsschnitt durch einen Röhrenknochen mit Gelenkknorpel, Spongiosa, Kompakta, Periost und Knochenmark',
+          caption:
+            'Längsschnitt eines Röhrenknochens: Gelenkflächen mit hyalinem Knorpel, schwammartige Spongiosa in den Epiphysen und dichte Kompakta um die Markhöhle.',
+        },
+      ],
       keyPoints: [
         {
-          term: 'Zonen von oben nach unten',
+          term: 'Zonen von proximal nach distal',
           detail:
-            'Proximale Epiphyse (körpernahes Ende) → Metaphyse → Diaphyse (langer Schaft) → Metaphyse → distale Epiphyse (körperfernes Ende).',
+            'Proximale Epiphyse (körpernahes Gelenkende) → Metaphyse → Diaphyse (langer Knochenschaft) → Metaphyse → distale Epiphyse (körperfernes Ende).',
         },
         {
-          term: 'Hyaliner Knorpel',
+          term: 'Hyaliner Gelenkknorpel',
           detail:
-            'Überzieht beide Gelenkflächen an der proximalen und distalen Epiphyse für reibungsfreie Bewegung und Stoßdämpfung.',
+            'Überzieht beide Gelenkflächen an proximaler und distaler Epiphyse (dort liegt kein Periost). Sorgt für glatte, reibungsarme Bewegung und Stoßdämpfung.',
         },
         {
           term: 'Kompakta & Spongiosa',
           detail:
-            'Außen sorgt die sehr dichte Kompakta am Schaft für Stabilität; innen liegt in den Enden die lockere, schwammartige Spongiosa.',
+            'Außen am Schaft sorgt die sehr dichte Kompakta (Substantia compacta) für Biegefestigkeit; im Inneren der Enden liegt die lockere, schwammartige Spongiosa aus Knochenbälkchen (Trabekeln).',
         },
         {
-          term: 'Periost, Endost & Arterie',
+          term: 'Periost, Endost & Arteria nutricia',
           detail:
-            'Das Periost umhüllt den Knochen als schützende äußere Knochenhaut; das Endost kleidet die Markhöhle von innen aus; eine Arterie versorgt das Gewebe mit Blut.',
+            'Das Periost umhüllt den Knochen als schützende, nerven- und gefäßreiche äußere Knochenhaut (wichtig für Bruchheilung); das Endost kleidet die Markhöhle innen aus; eine Ernährungsarterie versorgt das Gewebe mit Blut.',
         },
         {
           term: 'Rotes & Gelbes Knochenmark',
           detail:
-            'Rotes Knochenmark (Blutzellbildung) sitzt in den Maschen der Spongiosa; gelbes Knochenmark (Fettmark) liegt in der Markhöhle der Diaphyse.',
+            'Rotes Knochenmark (Blutbildung) liegt in den Maschen der Spongiosa; gelbes Knochenmark (Fettmark) füllt beim Erwachsenen die zentrale Markhöhle der Diaphyse.',
         },
       ],
       examTip:
-        'Folie 3 hat 14 beschriftete Begriffe — übe alle im interaktiven Diagramm-Beschriften-Test in beiden Grafiken!',
+        'Achte auf die exakten Begriffe aus dem Längsschnitt: proximale/distale Epiphyse, Metaphyse, Diaphyse, hyaliner Knorpel, Spongiosa, Kompakta, Periost, Endost, Markhöhle und rotes/gelbes Knochenmark.',
     },
     {
       id: 'sec-3',
       number: '03',
-      title: 'Epiphysenfuge & Bänder/Sehnen (Folie 5–6)',
-      lead: 'Zwei klassische Prüfungsfragen: Wachstum im Röntgenbild erkennen und Bänder sauber von Sehnen unterscheiden.',
+      title: 'Längenwachstum (Epiphysenfuge) & Bänder vs. Sehnen',
+      lead: 'Zwei zentrale Prüfungsthemen: Im Röntgenbild erkennen, ob ein Knochen noch wächst, und Bänder sauber von Sehnen abgrenzen.',
+      images: [
+        {
+          url: '/src/assets/images/anatomy_xray_epiphysis_1797007996412.jpg',
+          alt: 'Vergleich zwischen offener Epiphysenfuge links und geschlossener Epiphysenfuge rechts am Kniegelenk',
+          caption:
+            'Links: Offene, noch knorpelige Epiphysenfuge (dunkler Spalt → Längenwachstum aktiv). Rechts: Vollständig verknöcherte Linie („Epiphyseal scar“ → Wachstum abgeschlossen).',
+        },
+      ],
+      visualWidget: 'bone_bkb_ksmk',
       keyPoints: [
         {
-          term: 'Epiphysenfuge offen vs. geschlossen',
+          term: 'Offene vs. geschlossene Epiphysenfuge',
           detail:
-            'Offene Epiphysenfuge = dunkler Knorpelspalt im Röntgenbild → Knochen wächst noch. Geschlossene Fuge = verknöcherte Narbe („epiphyseal scar“ an Femur/Tibia) → Wachstum abgeschlossen.',
+            'Die Epiphysenfuge liegt zwischen Epiphyse und Metaphyse. Solange sie aus Knorpel besteht, erscheint sie im Röntgenbild als dunkler Spalt (Längenwachstum aktiv). Nach Wachstumsabschluss verknöchert sie zur sichtbaren Epiphysenlinie („epiphyseal scar“).',
         },
         {
-          term: 'Bänder — Eselsbrücke B-K-B',
+          term: 'Bänder — Merksatz B-K-B',
           detail:
-            'Bindegewebsartige Strukturen, die Knochen miteinander verbinden (Knochen – Band – Knochen). Sie stabilisieren Gelenke.',
+            'Straffe, zugfeste Bindegewebsstränge, die zwei Knochen miteinander verbinden (Knochen – Band – Knochen) und Gelenke stabilisieren sowie die Bewegung führen.',
         },
         {
-          term: 'Sehnen — Eselsbrücke K-S-M-S-K',
+          term: 'Sehnen — Merksatz K-S-M-S-K',
           detail:
-            'Knochen – Sehne – Muskel – Sehne – Knochen. Sehnen verankern Muskeln fest am Knochen und übertragen die Zugkraft.',
+            'Verbinden Muskeln mit Knochen (Knochen – Sehne – Muskel – Sehne – Knochen) und übertragen die Muskelkraft gezielt auf das Skelett.',
         },
       ],
       examTip:
-        'Die Buchstabenfolgen B-K-B (Bänder) und K-S-M-S-K (Sehnen) stehen genau so auf Folie 6!',
+        'Halte die Eselsbrücken B-K-B (Bänder verbinden Knochen mit Knochen) und K-S-M-S-K (Sehnen verbinden Muskel mit Knochen) sicher auseinander!',
     },
     {
       id: 'sec-4',
       number: '04',
-      title: 'Die 5 Knochentypen mit Latein-Begriffen (Folie 7–12)',
-      lead: 'Leitprinzip: Die Form folgt immer der Funktion. Alle lateinischen & deutschen Beispiele der Folien im Überblick.',
+      title: 'Die 5 Knochentypen im Überblick',
+      lead: 'Anatomisches Leitprinzip: Die Form jedes Knochens folgt seiner mechanischen Aufgabe. Alle fünf Gruppen mit ihren lateinischen Fachbegriffen im Vergleich.',
+      images: [
+        {
+          url: '/src/assets/images/anatomy_skeleton_types_1797007995714.jpg',
+          alt: 'Übersicht der fünf menschlichen Knochentypen: Femur, Karpalknochen, Scapula, Wirbel und Patella',
+          caption:
+            'Die 5 Knochenformen am Beispiel von Femur (Röhrenknochen), Karpalknochen (kurz), Scapula (platt), Lendenwirbel (irregulär) und Patella (Sesambein).',
+        },
+      ],
+      visualWidget: 'bone_types_matrix',
       keyPoints: [
         {
-          term: '1. Röhrenknochen',
+          term: '1. Röhrenknochen (Ossa longa)',
           detail:
-            'Hohl, 2 verdickte Enden, außen sehr dicht (Kompakta), innen locker (Spongiosa). Beispiele: Humerus (Oberarm), Ulna (Elle), Radius (Speiche), Femur (Oberschenkel), Tibia (Schienbein), Fibula (Wadenbein).',
+            'Hohl (Markhöhle), 2 verdickte Gelenkenden, außen sehr dichte Kompakta, innen lockere Spongiosa. Beispiele: Humerus (Oberarm), Ulna (Elle), Radius (Speiche), Femur (Oberschenkel), Tibia (Schienbein), Fibula (Wadenbein).',
         },
         {
-          term: '2. Kurze Knochen',
+          term: '2. Kurze Knochen (Ossa brevia)',
           detail:
-            'Würfel-quaderförmig, dünnere Außenschicht, keine scharfe Grenze zur Spongiosa. Beispiele: Karpalknochen (Handwurzelknochen) & Tarsalknochen (Fußwurzelknochen).',
+            'Würfel- bis quaderförmig, dünnere Kompakta-Außenschicht und keine scharfe Grenze zur Spongiosa. Beispiele: Karpalknochen (Handwurzelknochen) & Tarsalknochen (Fußwurzelknochen).',
         },
         {
-          term: '3. Platte Knochen',
+          term: '3. Platte Knochen (Ossa plana)',
           detail:
-            'Flach, kompakt, feste Außenschicht, schmale Innenschicht. Beispiele: Sternum (Brustbein), Scapula (Schulterblätter), Costae (Rippen), Os ilium (Darmbeinschaufel).',
+            'Flach und kompakt mit zwei festen Außenschichten und schmaler Spongiosa-Innenschicht (auch im Erwachsenenalter oft rotes Mark). Beispiele: Sternum (Brustbein), Scapula (Schulterblatt), Costae (Rippen), Os ilium (Darmbeinschaufel).',
         },
         {
-          term: '4. Irreguläre Knochen',
+          term: '4. Irreguläre Knochen (Ossa irregularia)',
           detail:
-            'Unregelmäßig geformt, passen in kein Schema. Beispiel: Wirbel.',
+            'Unregelmäßig geformt, passen in keines der anderen Schemata. Beispiel: Wirbel der Wirbelsäule (Vertebrae).',
         },
         {
-          term: '5. Sesambeine',
+          term: '5. Sesambeine (Ossa sesamoidea)',
           detail:
-            'Klein, in Muskelsehnen eingebettet, Anzahl variabel (Ausnahme: Kniescheiben). Beispiel: Patella (Kniescheibe).',
+            'Kleine Knochen, die in Muskelsehnen eingebettet sind und deren Hebelwirkung verbessern. Anzahl individuell variabel — Ausnahme: die Patella (Kniescheibe) hat jeder Mensch.',
         },
       ],
     },
@@ -2260,5 +2297,5 @@ export const BONE_LEARNING_UNIT: LearningUnitContent = {
   ],
   practiceTests: [VARIANT_A, VARIANT_B, createRandomizedVariant(1)],
   sourceNote:
-    'Erstellt 1:1 aus allen 12 PowerPoint-Folien („KNOCHEN“), der Audio-Übersicht („Aufbau und Funktion unserer Knochen“) sowie den 4 NotebookLM-Sets.',
+    'Fachlich geprüfte Lernzusammenfassung der Lerneinheit „Aufbau und Funktion unserer Knochen“ (Klasse 3BT1 · Anatomie).',
 };

@@ -7,6 +7,7 @@ import {
   Headphones,
   Layers,
   Network,
+  Trophy,
 } from 'lucide-react';
 import { SUBJECTS, SUBJECT_MAP } from '../constants/subjects';
 import { GAME_ART_ASSETS } from '../game/gameTypes';
@@ -19,7 +20,7 @@ interface TestsViewProps {
   tests: TestItem[];
   loading: boolean;
   onSelectTest: (test: TestItem, initialStep?: StudioStepId) => void;
-  onLaunchGame: (unitId?: string) => void;
+  onLaunchGame: (unitId?: string, openLeaderboard?: boolean) => void;
 }
 
 const DEFAULT_ANATOMY_HERO_IMAGE = '/src/assets/images/anatomy_bone_hero_1797007995497.jpg';
@@ -165,6 +166,14 @@ export function TestsView({
                 </span>
               </button>
             ))}
+            <button
+              type="button"
+              onClick={() => onLaunchGame('all', true)}
+              className="inline-flex items-center gap-1.5 px-3.5 min-h-[44px] rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 text-xs sm:text-sm font-bold cursor-pointer transition-colors"
+            >
+              <Trophy className="w-4 h-4 text-amber-600" />
+              <span>Bestenliste</span>
+            </button>
             <button
               type="button"
               onClick={() => onLaunchGame('all')}
