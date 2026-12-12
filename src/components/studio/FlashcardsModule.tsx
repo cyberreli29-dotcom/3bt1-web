@@ -27,6 +27,7 @@ import type {
   FlashcardDifficulty,
   MascotMood,
 } from '../../types';
+import { notifyProgressUpdated } from '../../utils/progressSync';
 import { MascotAvatar } from '../MascotAvatar';
 
 interface FlashcardsModuleProps {
@@ -707,16 +708,18 @@ export function FlashcardsModule({ decks, unitId }: FlashcardsModuleProps) {
       };
 
       const nextHistoryForLevel = [entry, ...prevEntries].slice(0, 8);
-      setRoundHistoryByDeck((prev) => {
-        const nextAll = { ...prev, [scope]: nextHistoryForLevel };
-        try {
-          localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(nextAll));
-        } catch {
-          // optional storage
-        }
-        return nextAll;
-      });
+      const nextAllHistory = {
+        ...roundHistoryByDeck,
+        [scope]: nextHistoryForLevel,
+      };
+      try {
+        localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(nextAllHistory));
+      } catch {
+        // optional storage
+      }
+      setRoundHistoryByDeck(nextAllHistory);
       setRoundPhaseByDeck((prev) => ({ ...prev, [scope]: 'finished' }));
+      notifyProgressUpdated();
     },
     [
       activeDeck,

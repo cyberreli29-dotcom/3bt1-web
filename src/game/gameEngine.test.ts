@@ -9,8 +9,10 @@ import {
   checkPlayerOutOfBounds,
   createEnemyEntity,
   createInitialPlayer,
+  createNonOverlappingEnemy,
   getDifficultyPhase,
   isBirdWingsDown,
+  resolveEnemyOverlaps,
   stepEnemies,
   stepPlayerPhysics,
 } from './gameEngine';
@@ -68,16 +70,16 @@ test('enemy motion policies: large stationary virus, vertical flatBar, and small
   assert.notEqual(stepped1[1].y, stepped2[1].y);
 });
 
-test('bird wing animation glides calmly and flaps only intermittently', () => {
+test('bird wing animation beats in a steady, unhurried rhythm', () => {
   let downCount = 0;
   const samples = 100;
   for (let i = 0; i < samples; i++) {
-    if (isBirdWingsDown((i / samples) * 1.45, 0)) {
+    if (isBirdWingsDown((i / samples) * 1.24, 0)) {
       downCount += 1;
     }
   }
   const flapFraction = downCount / samples;
-  assert.ok(flapFraction > 0.15 && flapFraction < 0.4, `Unexpected flap ratio: ${flapFraction}`);
+  assert.ok(flapFraction >= 0.45 && flapFraction <= 0.55, `Unexpected flap ratio: ${flapFraction}`);
 });
 
 test('player physics survives opening second without input and responds smoothly to flap', () => {
@@ -113,6 +115,36 @@ test('collision detection detects enemy overlap, gate traversal, and respects in
   const gate = { id: 99, x: 205, width: 34, triggered: false, cleared: false };
   assert.equal(checkGateCollision(player, gate), true);
   assert.equal(checkGateCollision(player, { ...gate, cleared: true }), false);
+
+  const bird = { ...createEnemyEntity(11, 'bird', 1024, 640, () => 0.5), x: 200, y: 300 };
+  assert.ok(bird.hitboxRadiusX >= bird.width * 0.45);
+  assert.equal(
+    checkPlayerEnemyCollision({ ...player, x: 200 + bird.hitboxRadiusX + player.radius * 0.9, y: 300 }, bird),
+    true
+  );
+});
+
+test('enemies never overlap at spawn or during movement', () => {
+  const existing = [createEnemyEntity(1, 'virus', 1024, 640, () => 0.5)];
+  const spawned = createNonOverlappingEnemy(2, 'bird', 1024, 640, existing, () => 0.5);
+  const reqDxSpawn = (existing[0].width + spawned.width) * 0.5 + 14;
+  const reqDySpawn = (existing[0].height + spawned.height) * 0.5 + 14;
+  assert.ok(
+    Math.abs(existing[0].x - spawned.x) >= reqDxSpawn ||
+      Math.abs(existing[0].y - spawned.y) >= reqDySpawn,
+    'Spawned enemy overlapped an existing enemy'
+  );
+
+  const virus = { ...createEnemyEntity(3, 'virus', 1024, 640, () => 0.5), x: 500, y: 320, baseY: 320 };
+  const gas = { ...createEnemyEntity(4, 'gas', 1024, 640, () => 0.5), x: 505, y: 322, baseY: 322 };
+  const separated = resolveEnemyOverlaps([virus, gas], 640);
+  const reqDx = (separated[0].width + separated[1].width) * 0.5 + 15;
+  const reqDy = (separated[0].height + separated[1].height) * 0.5 + 15;
+  assert.ok(
+    Math.abs(separated[0].x - separated[1].x) >= reqDx ||
+      Math.abs(separated[0].y - separated[1].y) >= reqDy,
+    'Active enemies remained overlapping after separation pass'
+  );
 });
 
 test('buildGameQuestionPool isolates subunit questions accurately for Knochen and Bindegewebe', () => {

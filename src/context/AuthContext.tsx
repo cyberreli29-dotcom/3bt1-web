@@ -18,8 +18,13 @@ import {
   logActivity,
   recordActiveDuration,
   recordLoginSession,
+  syncPublicProgress,
 } from '../services/firestoreService';
 import type { PublicProfile, UserSanctionInfo } from '../types';
+import {
+  mergeProgressSnapshots,
+  readLocalProgressSnapshot,
+} from '../utils/progressSync';
 
 const DEFAULT_SANCTION: UserSanctionInfo = {
   status: 'active',
@@ -95,11 +100,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // Ensure Firestore security rules always receive a fresh token with email_verified: true
     await firebaseUser.getIdToken(true);
 
-    const [{ profile: prof, sanction: nextSanction, isNewAccount }, adminFlag] =
-      await Promise.all([
-        ensureUserProfile(firebaseUser, preferredName),
-        checkIsAdmin(firebaseUser),
-      ]);
+    const adminFlag = await checkIsAdmin(firebaseUser);
+    const { profile: prof, sanction: nextSanction, isNewAccount } =
+      await ensureUserProfile(firebaseUser, preferredName, adminFlag);
 
     const effectiveSanction = adminFlag ? DEFAULT_SANCTION : nextSanction;
     setProfile(prof);
@@ -194,6 +197,52 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       window.removeEventListener('pagehide', handlePageHide);
     };
   }, [flushActiveDuration]);
+
+  useEffect(() => {
+    const uid = user?.emailVerified && !isEarlyAccess ? user.uid : null;
+    if (!uid) return;
+
+    const handleProgressUpdated = () => {
+      const current = profileRef.current;
+      if (!current || current.uid !== uid) return;
+      const local = readLocalProgressSnapshot();
+      const merged = mergeProgressSnapshots(
+        current.gameBestScore,
+        current.completedItems,
+        local
+      );
+      const prevScore = typeof current.gameBestScore === 'number' ? current.gameBestScore : 0;
+      const prevItems = Array.isArray(current.completedItems) ? current.completedItems : [];
+      const itemsChanged =
+        merged.completedItems.length !== prevItems.length ||
+        merged.completedItems.some((item, idx) => item !== prevItems[idx]);
+
+      if (merged.gameBestScore === prevScore && !itemsChanged) {
+        return;
+      }
+
+      setProfile((prev) =>
+        prev && prev.uid === uid
+          ? {
+              ...prev,
+              gameBestScore: merged.gameBestScore,
+              completedItems: merged.completedItems,
+            }
+          : prev
+      );
+
+      void syncPublicProgress(uid, merged.gameBestScore, merged.completedItems).catch(
+        (err) => {
+          console.warn('Lernfortschritt konnte nicht synchronisiert werden:', err);
+        }
+      );
+    };
+
+    window.addEventListener('3bt1-progress-updated', handleProgressUpdated);
+    return () => {
+      window.removeEventListener('3bt1-progress-updated', handleProgressUpdated);
+    };
+  }, [user, isEarlyAccess]);
 
   const enterEarlyAccess = useCallback((passcode: string) => {
     if (passcode.trim() !== 'lolk') {

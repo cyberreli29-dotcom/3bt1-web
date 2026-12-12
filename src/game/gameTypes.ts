@@ -4,6 +4,7 @@ export type GameScreenState =
   | 'LOADING'
   | 'READY'
   | 'PLAYING'
+  | 'DYING'
   | 'QUIZ_GATE'
   | 'GAME_OVER';
 
@@ -85,6 +86,7 @@ export const GAME_ART_ASSETS = {
   iconBannerWide: '/assets/aistudio/Character_game_icon_creation_req__dc146fb0_2K_74a2b4c7.jpg',
   iconSquare: '/assets/aistudio/Adjusting_image_aspect_ratio_5964dd4f_2K_d6e8242d.jpg',
   loadingLandscape: '/assets/aistudio/gleich_aber_andere_ratio_f54acb1f_2K_16211ffa.jpg',
+  loadingPortrait: '/assets/aistudio/Create_game_loading_interface_c184b9b7_2K_b8b3e9d7.jpg',
 } as const;
 
 export const GAME_HIGH_SCORE_PREFIX = '3bt1_biofly_highscore_';

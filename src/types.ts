@@ -30,7 +30,7 @@ export type MascotMood =
   | 'excited'
   | 'shy';
 
-export type MainView = 'tests' | 'donate' | 'profile' | 'inbox' | 'users';
+export type MainView = 'tests' | 'chat' | 'donate' | 'profile' | 'inbox' | 'users';
 
 export interface AvatarConfig {
   avatarMode: AvatarMode;
@@ -41,11 +41,26 @@ export interface AvatarConfig {
   avatarPortraitId: string;
 }
 
+export interface ChatMessage extends AvatarConfig {
+  id: string;
+  roomId: 'class';
+  uid: string;
+  authorName: string;
+  authorTitle: string;
+  authorTitleGlow: GlowStyleId;
+  authorIsAdmin: boolean;
+  text: string;
+  createdAt?: unknown;
+  createdAtMs?: number;
+}
+
 export interface PublicProfile extends AvatarConfig {
   uid: string;
   username: string;
   titleText: string;
   titleGlow: GlowStyleId;
+  gameBestScore?: number;
+  completedItems?: string[];
   createdAt?: unknown;
   updatedAt?: unknown;
 }

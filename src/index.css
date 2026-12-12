@@ -222,6 +222,77 @@
   animation: flashcardShimmer 0.7s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
+@keyframes quizGlassEnter {
+  0% {
+    opacity: 0;
+    transform: translateY(24px) scale(0.92);
+  }
+  65% {
+    opacity: 1;
+    transform: translateY(-3px) scale(1.012);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes quizOptionIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes quizCorrectPop {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.028); }
+  100% { transform: scale(1); }
+}
+
+@keyframes quizWrongShake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-7px); }
+  40% { transform: translateX(6px); }
+  60% { transform: translateX(-4px); }
+  80% { transform: translateX(3px); }
+}
+
+@keyframes quizReveal {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-quiz-glass {
+  animation: quizGlassEnter 0.42s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-quiz-option {
+  animation: quizOptionIn 0.32s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-quiz-correct {
+  animation: quizCorrectPop 0.36s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-quiz-wrong {
+  animation: quizWrongShake 0.38s ease-out both;
+}
+
+.animate-quiz-reveal {
+  animation: quizReveal 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .glow-cyber,
   .glow-gold,
@@ -233,7 +304,12 @@
   .animate-card-enter,
   .animate-tour-bubble,
   .animate-tour-step,
-  .animate-card-shimmer {
+  .animate-card-shimmer,
+  .animate-quiz-glass,
+  .animate-quiz-option,
+  .animate-quiz-correct,
+  .animate-quiz-wrong,
+  .animate-quiz-reveal {
     animation: none !important;
   }
 }

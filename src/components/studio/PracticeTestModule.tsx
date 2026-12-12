@@ -14,6 +14,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { createRandomizedVariantFromPool } from '../../utils/practiceVariantGenerator';
+import { notifyProgressUpdated } from '../../utils/progressSync';
 import type {
   MascotMood,
   OpenQuestion,
@@ -615,6 +616,7 @@ export function PracticeTestModule({
       } catch {
         // storage optional
       }
+      notifyProgressUpdated();
     }
   };
 

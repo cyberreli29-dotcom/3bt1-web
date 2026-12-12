@@ -222,8 +222,8 @@ export function LearningUnitStudio({
         </div>
       </header>
 
-      {/* Main Content Stage (extra bottom padding on mobile for thumb nav bar) */}
-      <main className="max-w-7xl mx-auto px-3 sm:px-6 pt-4 pb-24 md:py-8 space-y-5 sm:space-y-8">
+      {/* Main Content Stage (extra bottom padding on mobile for thumb nav bar & mini-player) */}
+      <main className="max-w-7xl mx-auto px-3 sm:px-6 pt-4 pb-36 md:py-8 space-y-5 sm:space-y-8">
         {/* Comfort-Schritt Banner */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 bg-white border border-slate-200 rounded-2xl px-4 py-3.5 sm:px-5 sm:py-4">
           <div className="min-w-0">

@@ -32,8 +32,8 @@ export function getDifficultyPhase(score: number): DifficultyPhase {
       title: 'Phase 1 · Bio-Vögel',
       subtitle: 'Gleite geschmeidig durch den Wind und weiche den fliegenden Vögeln aus.',
       allowedEnemies: ['bird'],
-      scrollSpeed: 215,
-      spawnIntervalSec: 2.05,
+      scrollSpeed: 225,
+      spawnIntervalSec: 1.85,
     };
   }
   if (score < 7) {
@@ -42,8 +42,8 @@ export function getDifficultyPhase(score: number): DifficultyPhase {
       title: 'Phase 2 · Riesen-Viren',
       subtitle: 'Große, unbewegliche Viren blockieren jetzt weite Teile des Himmels!',
       allowedEnemies: ['bird', 'virus'],
-      scrollSpeed: 245,
-      spawnIntervalSec: 1.85,
+      scrollSpeed: 255,
+      spawnIntervalSec: 1.68,
     };
   }
   if (score < 12) {
@@ -52,30 +52,30 @@ export function getDifficultyPhase(score: number): DifficultyPhase {
       title: 'Phase 3 · Schwebende Barrieren',
       subtitle: 'Flache Zell-Schleusen bewegen sich jetzt von oben nach unten.',
       allowedEnemies: ['bird', 'virus', 'flatBar'],
-      scrollSpeed: 275,
-      spawnIntervalSec: 1.65,
+      scrollSpeed: 285,
+      spawnIntervalSec: 1.5,
     };
   }
 
   const extra = Math.min(115, (score - 12) * 5.5);
-  const intervalTighten = Math.min(0.45, (score - 12) * 0.02);
+  const intervalTighten = Math.min(0.4, (score - 12) * 0.02);
   return {
     level: 4,
     title: 'Phase 4 · Toxische Gaswolken',
     subtitle: 'Kleine Gasgebilde & volles Tempo — höchste Reaktions-Stufe!',
     allowedEnemies: ['bird', 'virus', 'flatBar', 'gas'],
-    scrollSpeed: 305 + extra,
-    spawnIntervalSec: Math.max(1.05, 1.5 - intervalTighten),
+    scrollSpeed: 315 + extra,
+    spawnIntervalSec: Math.max(0.98, 1.38 - intervalTighten),
   };
 }
 
 export function createInitialPlayer(arenaHeight: number, arenaWidth: number): PlayerState {
-  const clampedX = Math.max(64, Math.min(190, arenaWidth * 0.22));
+  const clampedX = Math.max(76, Math.min(205, arenaWidth * 0.22));
   return {
     x: clampedX,
     y: arenaHeight * 0.42,
     vy: -130,
-    radius: Math.max(18, Math.min(25, Math.min(arenaWidth, arenaHeight) * 0.048)),
+    radius: Math.max(24, Math.min(34, Math.min(arenaWidth, arenaHeight) * 0.064)),
     tiltRad: 0,
     flapBoostTimer: 0,
     invulnTimer: 0.5,
@@ -116,12 +116,11 @@ export function stepPlayerPhysics(
 }
 
 /**
- * Bird flaps calmly rather than frenetically: holds glide (wingsUp) most of the cycle,
- * then dips wingsDown smoothly once or twice.
+ * Steady, calm, even wing-beat rhythm: equal up and down phases without frantic fluttering.
  */
 export function isBirdWingsDown(elapsedSec: number, phaseOffset: number): boolean {
-  const cycle = (elapsedSec + phaseOffset) % 1.45;
-  return (cycle >= 0.85 && cycle < 1.08) || (cycle >= 1.22 && cycle < 1.42);
+  const cycle = (elapsedSec + phaseOffset) % 1.24;
+  return cycle >= 0.62;
 }
 
 export function chooseEnemyKindForPhase(
@@ -145,15 +144,15 @@ export function createEnemyEntity(
   rng: () => number = Math.random
 ): EnemyEntity {
   const minDim = Math.min(arenaWidth, arenaHeight);
-  const baseScale = Math.max(0.72, Math.min(1.22, minDim / 520));
-  const spawnX = arenaWidth + 110;
-  const safePadTop = Math.max(66, arenaHeight * 0.14);
-  const safePadBottom = Math.max(70, arenaHeight * 0.15);
+  const baseScale = Math.max(0.86, Math.min(1.42, minDim / 450));
+  const spawnX = arenaWidth + 95;
+  const safePadTop = Math.max(72, arenaHeight * 0.14);
+  const safePadBottom = Math.max(78, arenaHeight * 0.15);
   const usableH = Math.max(120, arenaHeight - safePadTop - safePadBottom);
 
   if (kind === 'virus') {
-    // Large immobile storm-cloud obstacle
-    const size = Math.round(138 * baseScale);
+    // Large immobile storm-cloud obstacle with generous hitbox covering full spike silhouette
+    const size = Math.round(164 * baseScale);
     const y = safePadTop + rng() * usableH;
     return {
       id,
@@ -163,8 +162,8 @@ export function createEnemyEntity(
       baseY: y,
       width: size,
       height: size,
-      hitboxRadiusX: size * 0.34,
-      hitboxRadiusY: size * 0.34,
+      hitboxRadiusX: size * 0.49,
+      hitboxRadiusY: size * 0.49,
       speedMultiplier: 1.0, // strictly stationary relative to scrolled sky
       oscAmp: 0,
       oscFreq: 0,
@@ -176,10 +175,10 @@ export function createEnemyEntity(
 
   if (kind === 'flatBar') {
     // Flat horizontal capsule moving up and down (not charging toward player)
-    const width = Math.round(142 * baseScale);
-    const height = Math.round(58 * baseScale);
+    const width = Math.round(176 * baseScale);
+    const height = Math.round(72 * baseScale);
     const midY = safePadTop + usableH * (0.28 + rng() * 0.44);
-    const oscAmp = Math.min(usableH * 0.34, Math.max(54, arenaHeight * 0.18));
+    const oscAmp = Math.min(usableH * 0.34, Math.max(58, arenaHeight * 0.18));
     return {
       id,
       kind,
@@ -188,11 +187,11 @@ export function createEnemyEntity(
       baseY: midY,
       width,
       height,
-      hitboxRadiusX: width * 0.42,
-      hitboxRadiusY: height * 0.32,
+      hitboxRadiusX: width * 0.50,
+      hitboxRadiusY: height * 0.46,
       speedMultiplier: 1.0, // matches world scroll — purely vertical obstacle motion
       oscAmp,
-      oscFreq: 1.65 + rng() * 0.55,
+      oscFreq: 1.45 + rng() * 0.45,
       oscPhase: rng() * Math.PI * 2,
       wingPhaseOffset: 0,
       scored: false,
@@ -201,8 +200,8 @@ export function createEnemyEntity(
 
   if (kind === 'gas') {
     // Smaller than bird, nimble late-game flying hazard
-    const width = Math.round(74 * baseScale);
-    const height = Math.round(58 * baseScale);
+    const width = Math.round(92 * baseScale);
+    const height = Math.round(72 * baseScale);
     const y = safePadTop + rng() * usableH;
     return {
       id,
@@ -212,20 +211,20 @@ export function createEnemyEntity(
       baseY: y,
       width,
       height,
-      hitboxRadiusX: width * 0.32,
-      hitboxRadiusY: height * 0.32,
-      speedMultiplier: 1.24,
-      oscAmp: 8 * baseScale,
-      oscFreq: 2.3,
+      hitboxRadiusX: width * 0.47,
+      hitboxRadiusY: height * 0.46,
+      speedMultiplier: 1.22,
+      oscAmp: 9 * baseScale,
+      oscFreq: 2.1,
       oscPhase: rng() * Math.PI * 2,
       wingPhaseOffset: 0,
       scored: false,
     };
   }
 
-  // Default: Bird enemy
-  const width = Math.round(88 * baseScale);
-  const height = Math.round(82 * baseScale);
+  // Default: Bird enemy with steady rhythmic vertical glide
+  const width = Math.round(112 * baseScale);
+  const height = Math.round(104 * baseScale);
   const y = safePadTop + rng() * usableH;
   return {
     id,
@@ -235,15 +234,167 @@ export function createEnemyEntity(
     baseY: y,
     width,
     height,
-    hitboxRadiusX: width * 0.31,
-    hitboxRadiusY: height * 0.28,
-    speedMultiplier: 1.15,
-    oscAmp: 7 * baseScale,
-    oscFreq: 1.8,
+    hitboxRadiusX: width * 0.46,
+    hitboxRadiusY: height * 0.43,
+    speedMultiplier: 1.14,
+    oscAmp: 12 * baseScale,
+    oscFreq: 1.65,
     oscPhase: rng() * Math.PI * 2,
-    wingPhaseOffset: rng() * 1.45,
+    wingPhaseOffset: rng() * 1.24,
     scored: false,
   };
+}
+
+/**
+ * Ensures a newly spawned enemy picks a Y lane (and X offset if needed) with clear margin from active neighbors.
+ */
+export function createNonOverlappingEnemy(
+  id: number,
+  kind: EnemyKind,
+  arenaWidth: number,
+  arenaHeight: number,
+  existingEnemies: EnemyEntity[],
+  rng: () => number = Math.random
+): EnemyEntity {
+  const safePadTop = Math.max(72, arenaHeight * 0.14);
+  const safePadBottom = Math.max(78, arenaHeight * 0.15);
+  const usableH = Math.max(120, arenaHeight - safePadTop - safePadBottom);
+
+  let bestCandidate = createEnemyEntity(id, kind, arenaWidth, arenaHeight, rng);
+  let bestScore = -Infinity;
+
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const candidate =
+      attempt === 0
+        ? bestCandidate
+        : createEnemyEntity(id, kind, arenaWidth, arenaHeight, rng);
+    let minClearance = Infinity;
+    for (const other of existingEnemies) {
+      const reqDx = (candidate.width + other.width) * 0.5 + 28;
+      const reqDy = (candidate.height + other.height) * 0.5 + 24;
+      const dx = Math.abs(candidate.x - other.x);
+      const dy = Math.abs(candidate.y - other.y);
+      if (dx < reqDx && dy < reqDy) {
+        const pen = Math.min(reqDx - dx, reqDy - dy);
+        minClearance = Math.min(minClearance, -pen);
+      } else {
+        const gap = Math.max(dx - reqDx, dy - reqDy);
+        minClearance = Math.min(minClearance, gap);
+      }
+    }
+    if (minClearance >= 0) {
+      return candidate;
+    }
+    if (minClearance > bestScore) {
+      bestScore = minClearance;
+      bestCandidate = candidate;
+    }
+  }
+
+  let maxRightEdge = bestCandidate.x;
+  for (const other of existingEnemies) {
+    const reqDx = (bestCandidate.width + other.width) * 0.5 + 30;
+    const reqDy = (bestCandidate.height + other.height) * 0.5 + 20;
+    if (
+      Math.abs(bestCandidate.x - other.x) < reqDx &&
+      Math.abs(bestCandidate.y - other.y) < reqDy
+    ) {
+      maxRightEdge = Math.max(maxRightEdge, other.x + reqDx);
+    }
+  }
+  const shiftedY = Math.max(
+    safePadTop,
+    Math.min(safePadTop + usableH, bestCandidate.baseY)
+  );
+  return {
+    ...bestCandidate,
+    x: maxRightEdge,
+    y: shiftedY,
+    baseY: shiftedY,
+  };
+}
+
+/**
+ * Resolves pairwise overlap between active enemies so faster birds/gas clouds steer around or stay behind slower obstacles.
+ */
+export function resolveEnemyOverlaps(
+  enemies: EnemyEntity[],
+  arenaHeight: number
+): EnemyEntity[] {
+  if (enemies.length < 2) return enemies;
+  const minY = 52;
+  const maxY = Math.max(120, arenaHeight - 52);
+  const copy = enemies.map((e) => ({ ...e }));
+
+  for (let pass = 0; pass < 3; pass++) {
+    for (let i = 0; i < copy.length; i++) {
+      for (let j = i + 1; j < copy.length; j++) {
+        const a = copy[i];
+        const b = copy[j];
+        const minDx = (a.width + b.width) * 0.5 + 16;
+        const minDy = (a.height + b.height) * 0.5 + 16;
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const absDx = Math.abs(dx);
+        const absDy = Math.abs(dy);
+
+        if (absDx >= minDx || absDy >= minDy) continue;
+
+        const overlapX = minDx - absDx;
+        const overlapY = minDy - absDy;
+
+        const aLockedY = a.kind === 'virus';
+        const bLockedY = b.kind === 'virus';
+        const involvesFlatBar = a.kind === 'flatBar' || b.kind === 'flatBar';
+
+        if (!involvesFlatBar && overlapY <= overlapX && (!aLockedY || !bLockedY)) {
+          const dirY = dy >= 0 ? 1 : -1;
+          if (aLockedY && !bLockedY) {
+            const targetY = Math.max(minY, Math.min(maxY, b.y + dirY * (overlapY + 1)));
+            const delta = targetY - b.y;
+            b.y = targetY;
+            b.baseY = Math.max(minY, Math.min(maxY, b.baseY + delta));
+          } else if (bLockedY && !aLockedY) {
+            const targetY = Math.max(minY, Math.min(maxY, a.y - dirY * (overlapY + 1)));
+            const delta = targetY - a.y;
+            a.y = targetY;
+            a.baseY = Math.max(minY, Math.min(maxY, a.baseY + delta));
+          } else {
+            const half = (overlapY + 1) * 0.5;
+            const nextAY = Math.max(minY, Math.min(maxY, a.y - dirY * half));
+            const nextBY = Math.max(minY, Math.min(maxY, b.y + dirY * half));
+            a.baseY = Math.max(minY, Math.min(maxY, a.baseY + (nextAY - a.y)));
+            b.baseY = Math.max(minY, Math.min(maxY, b.baseY + (nextBY - b.y)));
+            a.y = nextAY;
+            b.y = nextBY;
+          }
+          if (Math.abs(b.y - a.y) < minDy - 1) {
+            const remX = minDx - Math.abs(b.x - a.x);
+            if (remX > 0) {
+              const dirX = b.x >= a.x ? 1 : -1;
+              if (b.speedMultiplier >= a.speedMultiplier) {
+                b.x += dirX * (remX + 1);
+              } else {
+                a.x -= dirX * (remX + 1);
+              }
+            }
+          }
+        } else {
+          const dirX = dx >= 0 ? 1 : -1;
+          if (b.speedMultiplier > a.speedMultiplier && b.x >= a.x) {
+            b.x += overlapX + 1;
+          } else if (a.speedMultiplier > b.speedMultiplier && a.x >= b.x) {
+            a.x += overlapX + 1;
+          } else {
+            const halfX = (overlapX + 1) * 0.5;
+            a.x -= dirX * halfX;
+            b.x += dirX * halfX;
+          }
+        }
+      }
+    }
+  }
+  return copy;
 }
 
 export function stepEnemies(
@@ -253,9 +404,9 @@ export function stepEnemies(
   elapsedSec: number,
   arenaHeight: number
 ): EnemyEntity[] {
-  const minY = 48;
-  const maxY = Math.max(120, arenaHeight - 48);
-  return enemies
+  const minY = 52;
+  const maxY = Math.max(120, arenaHeight - 52);
+  const moved = enemies
     .map((enemy) => {
       const nextX = enemy.x - scrollSpeed * enemy.speedMultiplier * dt;
       let nextY = enemy.baseY;
@@ -272,6 +423,8 @@ export function stepEnemies(
       };
     })
     .filter((enemy) => enemy.x > -enemy.width - 80);
+
+  return resolveEnemyOverlaps(moved, arenaHeight);
 }
 
 export function checkPlayerEnemyCollision(
@@ -281,9 +434,9 @@ export function checkPlayerEnemyCollision(
   if (player.invulnTimer > 0) return false;
   const dx = Math.abs(player.x - enemy.x);
   const dy = Math.abs(player.y - enemy.y);
-  // Elliptical hitbox check with forgiving margin so visual grazing feels fair
-  const rx = enemy.hitboxRadiusX + player.radius * 0.85;
-  const ry = enemy.hitboxRadiusY + player.radius * 0.85;
+  // Generous elliptical collision matching full sprite perimeter so contact registers immediately
+  const rx = enemy.hitboxRadiusX + player.radius * 1.08;
+  const ry = enemy.hitboxRadiusY + player.radius * 1.08;
   const norm = (dx * dx) / (rx * rx) + (dy * dy) / (ry * ry);
   return norm < 1.0;
 }
@@ -293,8 +446,8 @@ export function checkPlayerOutOfBounds(
   arenaHeight: number
 ): boolean {
   return (
-    player.y - player.radius * 0.7 < 6 ||
-    player.y + player.radius * 0.7 > arenaHeight - 10
+    player.y - player.radius * 0.85 < 6 ||
+    player.y + player.radius * 0.85 > arenaHeight - 10
   );
 }
 

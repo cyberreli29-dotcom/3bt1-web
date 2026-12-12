@@ -22,8 +22,8 @@ import {
   checkPlayerEnemyCollision,
   checkPlayerOutOfBounds,
   chooseEnemyKindForPhase,
-  createEnemyEntity,
   createInitialPlayer,
+  createNonOverlappingEnemy,
   getDifficultyPhase,
   isBirdWingsDown,
   PHYSICS_CONFIG,
@@ -42,6 +42,7 @@ import {
   type PlayerState,
 } from '../../game/gameTypes';
 import { preloadAllGameSprites, type LoadedSprites } from '../../game/spriteLoader';
+import { notifyProgressUpdated } from '../../utils/progressSync';
 
 interface BioFlyGameModalProps {
   open: boolean;
@@ -67,6 +68,8 @@ interface CloudProp {
   yFrac: number;
   scale: number;
   speed: number;
+  phase: number;
+  bobAmp: number;
 }
 
 interface BioMote {
@@ -156,6 +159,8 @@ export function BioFlyGameModal({
         ? 'title'
         : screenState === 'PLAYING'
         ? 'playing'
+        : screenState === 'DYING'
+        ? 'dying'
         : screenState === 'PAUSED'
         ? 'paused'
         : screenState === 'QUIZ_GATE'
@@ -179,9 +184,15 @@ export function BioFlyGameModal({
     score: 0,
     gatesCleared: 0,
     dodgedSinceGate: 0,
-    spawnTimer: 1.45,
+    spawnTimer: 0.65,
     nextEntityId: 1,
     shakeTimer: 0,
+    hitFlashTimer: 0,
+    deathTimer: 0,
+    deathReason: '',
+    deathImpactX: 0,
+    deathImpactY: 0,
+    deathSpin: 0,
     player: createInitialPlayer(640, 960) as PlayerState,
     enemies: [] as EnemyEntity[],
     gate: null as GateEntity | null,
@@ -199,18 +210,20 @@ export function BioFlyGameModal({
       color: '#ffffff',
     })),
     particleCursor: 0,
-    clouds: Array.from({ length: 7 }, (_, i): CloudProp => ({
-      x: i * 240,
-      yFrac: 0.1 + (i % 4) * 0.15,
-      scale: 0.72 + (i % 3) * 0.28,
-      speed: 22 + (i % 3) * 11,
+    clouds: Array.from({ length: 8 }, (_, i): CloudProp => ({
+      x: i * 210,
+      yFrac: 0.09 + (i % 4) * 0.14,
+      scale: 0.88 + (i % 3) * 0.34,
+      speed: 20 + (i % 3) * 10,
+      phase: i * 1.15,
+      bobAmp: 6 + (i % 3) * 3,
     })),
-    bioMotes: Array.from({ length: 14 }, (_, i): BioMote => ({
-      x: i * 115,
-      yFrac: 0.14 + ((i * 19) % 70) / 100,
-      radius: 4 + (i % 4) * 2.5,
-      speed: 14 + (i % 5) * 7,
-      phase: i * 0.9,
+    bioMotes: Array.from({ length: 18 }, (_, i): BioMote => ({
+      x: i * 95,
+      yFrac: 0.12 + ((i * 19) % 72) / 100,
+      radius: 5 + (i % 4) * 3,
+      speed: 14 + (i % 5) * 6,
+      phase: i * 0.85,
       isHelix: i % 4 === 0,
     })),
   });
@@ -311,20 +324,15 @@ export function BioFlyGameModal({
     (reason: string) => {
       const sim = simRef.current;
       sim.state = 'GAME_OVER';
-      sim.shakeTimer = 0.28;
-      emitParticleBurst(
-        sim.player.x,
-        sim.player.y,
-        20,
-        ['#fb7185', '#fde047', '#ffffff', '#38bdf8'],
-        165
-      );
-      gameAudio.playGameOver();
+      sim.deathTimer = 0;
 
       const prevBest = readHighScore(selectedUnitId);
       const nextBest = Math.max(prevBest, sim.score);
       if (nextBest > prevBest) {
         writeHighScore(selectedUnitId, nextBest);
+      }
+      if (nextBest > 0) {
+        notifyProgressUpdated();
       }
       setHighScore(nextBest);
       setDefeatReason(reason);
@@ -332,7 +340,37 @@ export function BioFlyGameModal({
       setSelectedAnswerIdx(null);
       setScreenState('GAME_OVER');
     },
-    [emitParticleBurst, selectedUnitId]
+    [selectedUnitId]
+  );
+
+  const triggerDeathSequence = useCallback(
+    (reason: string) => {
+      const sim = simRef.current;
+      if (sim.state === 'DYING' || sim.state === 'GAME_OVER') return;
+      sim.state = 'DYING';
+      sim.deathTimer = 0.85;
+      sim.hitFlashTimer = 0.22;
+      sim.shakeTimer = 0.42;
+      sim.deathReason = reason;
+      sim.deathImpactX = sim.player.x;
+      sim.deathImpactY = sim.player.y;
+      sim.deathSpin = 0;
+      sim.player = {
+        ...sim.player,
+        vy: -265,
+      };
+      emitParticleBurst(
+        sim.player.x,
+        sim.player.y,
+        34,
+        ['#fb7185', '#fde047', '#ffffff', '#38bdf8', '#fb923c'],
+        215
+      );
+      gameAudio.playGameOver();
+      setDefeatReason(reason);
+      setScreenState('DYING');
+    },
+    [emitParticleBurst]
   );
 
   const startRun = useCallback(() => {
@@ -348,8 +386,12 @@ export function BioFlyGameModal({
     sim.score = 0;
     sim.gatesCleared = 0;
     sim.dodgedSinceGate = 0;
-    sim.spawnTimer = 1.45;
+    sim.spawnTimer = 0.65;
     sim.shakeTimer = 0;
+    sim.hitFlashTimer = 0;
+    sim.deathTimer = 0;
+    sim.deathReason = '';
+    sim.deathSpin = 0;
     for (const p of sim.particles) p.active = false;
 
     setScore(0);
@@ -440,6 +482,7 @@ export function BioFlyGameModal({
     if (newScore > prevBest) {
       writeHighScore(selectedUnitId, newScore);
       setHighScore(newScore);
+      notifyProgressUpdated();
     }
     setScore(newScore);
     setGatesCleared(sim.gatesCleared);
@@ -650,31 +693,49 @@ export function BioFlyGameModal({
       if (sCtx) {
         const skyGrad = sCtx.createLinearGradient(0, 0, 0, h);
         if (phaseLevel === 1) {
-          skyGrad.addColorStop(0, '#0096c7');
-          skyGrad.addColorStop(0.55, '#48cae4');
-          skyGrad.addColorStop(1, '#d8f3dc');
+          skyGrad.addColorStop(0, '#009fe3');
+          skyGrad.addColorStop(0.45, '#1ac9d4');
+          skyGrad.addColorStop(0.85, '#72e6cb');
+          skyGrad.addColorStop(1, '#c7f9cc');
         } else if (phaseLevel === 2) {
           skyGrad.addColorStop(0, '#0284c7');
-          skyGrad.addColorStop(0.55, '#14b8a6');
-          skyGrad.addColorStop(1, '#ccfbf1');
+          skyGrad.addColorStop(0.5, '#0ea5a4');
+          skyGrad.addColorStop(1, '#a7f3d0');
         } else if (phaseLevel === 3) {
           skyGrad.addColorStop(0, '#0b4f6c');
-          skyGrad.addColorStop(0.55, '#0d9488');
-          skyGrad.addColorStop(1, '#fef08a');
+          skyGrad.addColorStop(0.52, '#0d9488');
+          skyGrad.addColorStop(1, '#fde68a');
         } else {
-          skyGrad.addColorStop(0, '#0b2545');
-          skyGrad.addColorStop(0.58, '#0f766e');
+          skyGrad.addColorStop(0, '#08203e');
+          skyGrad.addColorStop(0.52, '#0f766e');
           skyGrad.addColorStop(1, '#6ee7b7');
         }
         sCtx.fillStyle = skyGrad;
         sCtx.fillRect(0, 0, w, h);
 
-        const sunX = w * 0.84;
-        const sunY = h * 0.16;
-        const sunRadius = Math.min(w, h) * 0.34;
-        const sunGlow = sCtx.createRadialGradient(sunX, sunY, 8, sunX, sunY, sunRadius);
-        sunGlow.addColorStop(0, 'rgba(255, 252, 224, 0.85)');
-        sunGlow.addColorStop(0.35, 'rgba(186, 230, 253, 0.25)');
+        // Diagonal volumetric sunbeams matching cartoon artwork atmosphere
+        const sunX = w * 0.83;
+        const sunY = h * 0.15;
+        sCtx.save();
+        for (let b = 0; b < 4; b++) {
+          const spread = (b - 1.5) * 0.24;
+          const beamGrad = sCtx.createLinearGradient(sunX, sunY, sunX - h * 0.8, h);
+          beamGrad.addColorStop(0, 'rgba(255, 255, 240, 0.22)');
+          beamGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+          sCtx.fillStyle = beamGrad;
+          sCtx.beginPath();
+          sCtx.moveTo(sunX, sunY);
+          sCtx.lineTo(sunX - h * (0.45 + b * 0.22), h);
+          sCtx.lineTo(sunX - h * (0.28 + b * 0.22) + spread * 180, h);
+          sCtx.closePath();
+          sCtx.fill();
+        }
+        sCtx.restore();
+
+        const sunRadius = Math.min(w, h) * 0.36;
+        const sunGlow = sCtx.createRadialGradient(sunX, sunY, 10, sunX, sunY, sunRadius);
+        sunGlow.addColorStop(0, 'rgba(255, 252, 224, 0.92)');
+        sunGlow.addColorStop(0.28, 'rgba(186, 230, 253, 0.32)');
         sunGlow.addColorStop(1, 'rgba(255, 255, 255, 0)');
         sCtx.fillStyle = sunGlow;
         sCtx.beginPath();
@@ -692,120 +753,175 @@ export function BioFlyGameModal({
       worldOffset: number,
       elapsed: number
     ) => {
-      // 1 & 2. Cached sky gradient + radiant sun halo
+      // 1. Cached rich turquoise-emerald sky + volumetric light beams
       ctx.drawImage(ensureSkyCache(w, h, phaseLevel), 0, 0, w, h);
 
-      // 3. Floating microscopic bio-cells & DNA motifs in upper sky
+      // 2. Floating cartoon bio-bubbles & glowing DNA double-helices
       for (const mote of simRef.current.bioMotes) {
         const mx =
-          ((mote.x - worldOffset * (mote.speed / 120)) % (w + 180) + (w + 180)) %
-            (w + 180) -
-          90;
-        const my = mote.yFrac * h + Math.sin(elapsed * 0.9 + mote.phase) * 9;
+          ((mote.x - worldOffset * (mote.speed / 110)) % (w + 200) + (w + 200)) %
+            (w + 200) -
+          100;
+        const my = mote.yFrac * h + Math.sin(elapsed * 1.45 + mote.phase) * 11;
         ctx.save();
         ctx.translate(mx, my);
         if (mote.isHelix) {
-          ctx.rotate(0.45 + Math.sin(elapsed * 0.3 + mote.phase) * 0.12);
-          ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
-          ctx.lineWidth = 2;
+          ctx.rotate(0.42 + Math.sin(elapsed * 0.45 + mote.phase) * 0.14);
+          ctx.lineWidth = 2.4;
+          ctx.strokeStyle = 'rgba(236, 253, 245, 0.34)';
+          for (let t = -18; t <= 18; t += 9) {
+            const x1 = Math.sin(t * 0.22) * 8;
+            const x2 = -x1;
+            ctx.beginPath();
+            ctx.moveTo(x1, t);
+            ctx.lineTo(x2, t);
+            ctx.stroke();
+          }
+          ctx.strokeStyle = 'rgba(167, 243, 208, 0.46)';
           ctx.beginPath();
-          for (let t = -18; t <= 18; t += 6) {
-            const xOff = Math.sin(t * 0.22) * 7;
-            if (t === -18) ctx.moveTo(xOff, t);
+          for (let t = -22; t <= 22; t += 5) {
+            const xOff = Math.sin(t * 0.22) * 8;
+            if (t === -22) ctx.moveTo(xOff, t);
             else ctx.lineTo(xOff, t);
           }
           ctx.stroke();
+          ctx.strokeStyle = 'rgba(186, 230, 253, 0.46)';
           ctx.beginPath();
-          for (let t = -18; t <= 18; t += 6) {
-            const xOff = -Math.sin(t * 0.22) * 7;
-            if (t === -18) ctx.moveTo(xOff, t);
+          for (let t = -22; t <= 22; t += 5) {
+            const xOff = -Math.sin(t * 0.22) * 8;
+            if (t === -22) ctx.moveTo(xOff, t);
             else ctx.lineTo(xOff, t);
           }
           ctx.stroke();
         } else {
-          ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+          // Cartoon translucent bubble with specular shine dot
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.18)';
+          ctx.strokeStyle = 'rgba(236, 253, 245, 0.42)';
+          ctx.lineWidth = 1.5;
           ctx.beginPath();
           ctx.arc(0, 0, mote.radius, 0, Math.PI * 2);
           ctx.fill();
-          ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
+          ctx.stroke();
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
           ctx.beginPath();
-          ctx.arc(-mote.radius * 0.28, -mote.radius * 0.28, mote.radius * 0.3, 0, Math.PI * 2);
+          ctx.arc(-mote.radius * 0.34, -mote.radius * 0.34, mote.radius * 0.26, 0, Math.PI * 2);
           ctx.fill();
         }
         ctx.restore();
       }
 
-      // 4. Fluffy layered parallax clouds
+      // 3. Mascot-style hovering cartoon clouds (drift horizontally + gentle vertical float!)
       for (const c of simRef.current.clouds) {
         const cx =
-          ((c.x - worldOffset * (c.speed / 160)) % (w + 260) + (w + 260)) %
-            (w + 260) -
-          130;
-        const cy = c.yFrac * h;
+          ((c.x - worldOffset * (c.speed / 145)) % (w + 300) + (w + 300)) %
+            (w + 300) -
+          150;
+        const floatY = Math.sin(elapsed * 2.15 + c.phase) * c.bobAmp;
+        const cy = c.yFrac * h + floatY;
         ctx.save();
         ctx.translate(cx, cy);
         ctx.scale(c.scale, c.scale);
+
+        // Soft cyan-teal underside shadow
         ctx.fillStyle =
-          phaseLevel === 4 ? 'rgba(204, 251, 241, 0.24)' : 'rgba(255, 255, 255, 0.58)';
+          phaseLevel === 4 ? 'rgba(94, 234, 212, 0.24)' : 'rgba(153, 246, 228, 0.55)';
         ctx.beginPath();
-        ctx.arc(0, 0, 26, 0, Math.PI * 2);
-        ctx.arc(24, -6, 32, 0, Math.PI * 2);
-        ctx.arc(54, 0, 24, 0, Math.PI * 2);
-        ctx.arc(26, 10, 28, 0, Math.PI * 2);
+        ctx.arc(2, 5, 25, 0, Math.PI * 2);
+        ctx.arc(27, -1, 31, 0, Math.PI * 2);
+        ctx.arc(56, 4, 23, 0, Math.PI * 2);
+        ctx.arc(28, 12, 26, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Crisp puffy cartoon cloud body
+        ctx.fillStyle =
+          phaseLevel === 4 ? 'rgba(236, 253, 245, 0.34)' : 'rgba(255, 255, 255, 0.88)';
+        ctx.strokeStyle =
+          phaseLevel === 4 ? 'rgba(167, 243, 208, 0.28)' : 'rgba(13, 148, 136, 0.22)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, 25, 0, Math.PI * 2);
+        ctx.arc(25, -7, 31, 0, Math.PI * 2);
+        ctx.arc(54, 0, 23, 0, Math.PI * 2);
+        ctx.arc(27, 8, 25, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
       }
 
-      // 5. Distant rolling biotech hills (Parallax Layer 1)
-      const hillPeriod = 360;
-      const farShift = (worldOffset * 0.18) % hillPeriod;
+      // 4. Distant sunlit bio-mountains with soft top rim highlight (Parallax Layer 1)
+      const hillPeriod = 380;
+      const farShift = (worldOffset * 0.16) % hillPeriod;
       ctx.fillStyle =
-        phaseLevel === 4 ? 'rgba(13, 148, 136, 0.35)' : 'rgba(13, 148, 136, 0.24)';
+        phaseLevel === 4 ? 'rgba(13, 148, 136, 0.34)' : 'rgba(14, 165, 164, 0.28)';
       ctx.beginPath();
       ctx.moveTo(0, h);
-      for (let x = -hillPeriod; x <= w + hillPeriod; x += 40) {
-        const wx = x - farShift;
+      for (let x = -hillPeriod; x <= w + hillPeriod; x += 32) {
+        const wx = x + farShift;
         const hillY =
           h -
-          82 -
-          Math.sin((wx + farShift) * 0.0085) * 28 -
-          Math.cos((wx + farShift) * 0.004) * 18;
+          96 -
+          Math.sin(wx * 0.0085) * 32 -
+          Math.cos(wx * 0.0045) * 20;
         ctx.lineTo(x, hillY);
       }
       ctx.lineTo(w, h);
       ctx.closePath();
       ctx.fill();
 
-      // 6. Midground lush meadow wave (Parallax Layer 2)
-      const midShift = (worldOffset * 0.38) % 280;
+      // 5. Midground rolling emerald bio-dunes with crisp highlight crest (Parallax Layer 2)
+      const midShift = (worldOffset * 0.36) % 280;
       ctx.fillStyle =
-        phaseLevel === 4 ? 'rgba(6, 78, 59, 0.58)' : 'rgba(16, 185, 129, 0.34)';
+        phaseLevel === 4 ? 'rgba(6, 78, 59, 0.62)' : 'rgba(16, 185, 129, 0.44)';
       ctx.beginPath();
       ctx.moveTo(0, h);
-      for (let x = -280; x <= w + 280; x += 32) {
+      for (let x = -280; x <= w + 280; x += 24) {
+        const wx = x + midShift;
         const wave =
           h -
-          38 -
-          Math.sin((x + midShift) * 0.015) * 14 -
-          Math.cos((x + midShift) * 0.025) * 8;
+          48 -
+          Math.sin(wx * 0.014) * 16 -
+          Math.cos(wx * 0.024) * 9;
         ctx.lineTo(x, wave);
       }
       ctx.lineTo(w, h);
       ctx.closePath();
       ctx.fill();
 
-      // 7. Foreground emerald mist & foliage silhouette ribbon
-      const fgShift = (worldOffset * 0.72) % 160;
-      ctx.fillStyle = phaseLevel === 4 ? '#042f2e' : '#0f766e';
+      // Luminous crest line along midground dunes
+      ctx.strokeStyle =
+        phaseLevel === 4 ? 'rgba(110, 231, 183, 0.32)' : 'rgba(209, 250, 229, 0.55)';
+      ctx.lineWidth = 2.5;
       ctx.beginPath();
-      ctx.moveTo(0, h);
-      for (let x = -160; x <= w + 160; x += 24) {
-        const blade = h - 12 - Math.abs(Math.sin((x + fgShift) * 0.06)) * 10;
+      for (let x = -280; x <= w + 280; x += 24) {
+        const wx = x + midShift;
+        const wave =
+          h -
+          48 -
+          Math.sin(wx * 0.014) * 16 -
+          Math.cos(wx * 0.024) * 9;
+        if (x === -280) ctx.moveTo(x, wave);
+        else ctx.lineTo(x, wave);
+      }
+      ctx.stroke();
+
+      // 6. Foreground cartoon botanical leaf/grass silhouette with crisp dark-teal outline
+      const fgShift = (worldOffset * 0.72) % 140;
+      ctx.fillStyle = phaseLevel === 4 ? '#042f2e' : '#0f766e';
+      ctx.strokeStyle = phaseLevel === 4 ? '#14b8a6' : '#083344';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(-140, h);
+      for (let x = -140; x <= w + 140; x += 18) {
+        const blade =
+          h -
+          16 -
+          Math.abs(Math.sin((x + fgShift) * 0.055)) * 14 -
+          Math.cos((x + fgShift) * 0.11) * 4;
         ctx.lineTo(x, blade);
       }
-      ctx.lineTo(w, h);
+      ctx.lineTo(w + 140, h);
       ctx.closePath();
       ctx.fill();
+      ctx.stroke();
     };
 
     const drawDnaGate = (
@@ -912,6 +1028,9 @@ export function BioFlyGameModal({
       if (sim.shakeTimer > 0) {
         sim.shakeTimer = Math.max(0, sim.shakeTimer - dt);
       }
+      if (sim.hitFlashTimer > 0) {
+        sim.hitFlashTimer = Math.max(0, sim.hitFlashTimer - dt);
+      }
 
       let hasActiveParticles = false;
       for (const p of sim.particles) {
@@ -984,11 +1103,12 @@ export function BioFlyGameModal({
               sim.spawnTimer = 2.1;
             } else {
               const kind = chooseEnemyKindForPhase(activePhase);
-              const enemy = createEnemyEntity(
+              const enemy = createNonOverlappingEnemy(
                 sim.nextEntityId++,
                 kind,
                 sim.width,
-                sim.height
+                sim.height,
+                sim.enemies
               );
               sim.enemies.push(enemy);
               sim.spawnTimer = activePhase.spawnIntervalSec;
@@ -1036,9 +1156,41 @@ export function BioFlyGameModal({
         }
 
         if (hitEnemy) {
-          finishRunAsGameOver(`Kollision mit: ${getEnemyLabelDe(hitEnemy.kind)}`);
+          triggerDeathSequence(`Kollision mit: ${getEnemyLabelDe(hitEnemy.kind)}`);
         } else if (checkPlayerOutOfBounds(sim.player, sim.height)) {
-          finishRunAsGameOver('Zu hoch oder zu tief aus dem Windkorridor gedriftet.');
+          triggerDeathSequence('Zu hoch oder zu tief aus dem Windkorridor gedriftet.');
+        }
+      } else if (sim.state === 'DYING') {
+        sim.deathTimer = Math.max(0, sim.deathTimer - dt);
+        sim.worldOffset += activePhase.scrollSpeed * 0.22 * dt;
+        sim.enemies = stepEnemies(
+          sim.enemies,
+          activePhase.scrollSpeed * 0.25,
+          dt,
+          sim.elapsedSec,
+          sim.height
+        );
+        const nextVy = Math.min(720, sim.player.vy + 980 * dt);
+        sim.player = {
+          ...sim.player,
+          x: Math.max(36, sim.player.x - 52 * dt),
+          y: Math.min(sim.height + sim.player.radius * 1.5, sim.player.y + nextVy * dt),
+          vy: nextVy,
+        };
+        sim.deathSpin += 8.5 * dt;
+
+        if (Math.random() < dt * 28) {
+          emitParticleBurst(
+            sim.player.x,
+            sim.player.y,
+            2,
+            ['#ffffff', '#fde047', '#fda4af'],
+            65
+          );
+        }
+
+        if (sim.deathTimer <= 0) {
+          finishRunAsGameOver(sim.deathReason || 'Hindernis berührt');
         }
       }
 
@@ -1047,7 +1199,7 @@ export function BioFlyGameModal({
       ctx.scale(dpr, dpr);
 
       if (sim.shakeTimer > 0) {
-        const mag = (sim.shakeTimer / 0.28) * 9;
+        const mag = (sim.shakeTimer / 0.42) * 14;
         ctx.translate((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag);
       }
 
@@ -1065,29 +1217,44 @@ export function BioFlyGameModal({
         drawDnaGate(ctx, sim.gate, sim.height, sim.elapsedSec);
       }
 
-      // Draw enemies
+      // Draw enemies with rhythmic floating & expressive cartoon animations
       const sprites = spritesRef.current;
       for (const enemy of sim.enemies) {
         ctx.save();
         ctx.translate(enemy.x, enemy.y);
 
         if (enemy.kind === 'virus') {
-          const pulse = 1 + Math.sin(sim.elapsedSec * 3.5 + enemy.id) * 0.04;
-          ctx.strokeStyle = 'rgba(134, 239, 172, 0.45)';
-          ctx.lineWidth = 3;
+          const pulse = 1 + Math.sin(sim.elapsedSec * 3.0 + enemy.id) * 0.045;
+          ctx.strokeStyle = 'rgba(134, 239, 172, 0.48)';
+          ctx.lineWidth = 3.5;
           ctx.beginPath();
-          ctx.arc(0, 0, enemy.width * 0.48 * pulse, 0, Math.PI * 2);
+          ctx.arc(0, 0, enemy.width * 0.49 * pulse, 0, Math.PI * 2);
           ctx.stroke();
+          ctx.rotate(Math.sin(sim.elapsedSec * 1.5 + enemy.id) * 0.08);
+          ctx.scale(pulse, pulse);
         } else if (enemy.kind === 'flatBar') {
           // Subtle vertical travel track hints above/below moving capsule
-          ctx.strokeStyle = 'rgba(255, 255, 255, 0.32)';
-          ctx.setLineDash([4, 5]);
-          ctx.lineWidth = 2;
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.34)';
+          ctx.setLineDash([5, 6]);
+          ctx.lineWidth = 2.5;
           ctx.beginPath();
-          ctx.moveTo(0, -enemy.height * 0.9);
-          ctx.lineTo(0, enemy.height * 0.9);
+          ctx.moveTo(0, -enemy.height * 0.95);
+          ctx.lineTo(0, enemy.height * 0.95);
           ctx.stroke();
           ctx.setLineDash([]);
+          const vTilt = Math.cos(sim.elapsedSec * enemy.oscFreq + enemy.oscPhase) * 0.055;
+          ctx.rotate(vTilt);
+        } else if (enemy.kind === 'bird') {
+          // Sync calm rhythmic pitch & slight wingstroke squash/bob
+          const beatPhase = ((sim.elapsedSec + enemy.wingPhaseOffset) % 1.24) / 1.24;
+          const strokeAngle = Math.sin(beatPhase * Math.PI * 2) * 0.09;
+          const strokeScaleY = 1 - Math.sin(beatPhase * Math.PI * 2) * 0.035;
+          ctx.rotate(strokeAngle);
+          ctx.scale(1, strokeScaleY);
+        } else if (enemy.kind === 'gas') {
+          const puff = 1 + Math.sin(sim.elapsedSec * 4.2 + enemy.id) * 0.05;
+          ctx.scale(puff, 2 - puff);
+          ctx.rotate(Math.sin(sim.elapsedSec * 2.2 + enemy.id) * 0.08);
         }
 
         let sprite = sprites?.birdWingsUp;
@@ -1130,29 +1297,80 @@ export function BioFlyGameModal({
       }
       ctx.globalAlpha = 1;
 
-      // Draw player mascot with leaf umbrella (mirrored facing RIGHT)
+      // Impact shockwave & comic starburst at crash point during DYING
+      if (sim.state === 'DYING') {
+        const deathProgress = 1 - sim.deathTimer / 0.85;
+        ctx.save();
+        ctx.translate(sim.deathImpactX, sim.deathImpactY);
+
+        // Outer coral shockwave ring
+        ctx.strokeStyle = `rgba(251, 113, 133, ${Math.max(0, 1 - deathProgress * 1.15)})`;
+        ctx.lineWidth = Math.max(1.5, 6 * (1 - deathProgress));
+        ctx.beginPath();
+        ctx.arc(0, 0, sim.player.radius * (1.1 + deathProgress * 3.2), 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Inner golden ring
+        if (deathProgress < 0.72) {
+          const innerP = deathProgress / 0.72;
+          ctx.strokeStyle = `rgba(253, 224, 71, ${1 - innerP})`;
+          ctx.lineWidth = 3.5 * (1 - innerP);
+          ctx.beginPath();
+          ctx.arc(0, 0, sim.player.radius * (0.8 + innerP * 2.1), 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        // Crisp 8-point starburst flash at initial hit
+        if (deathProgress < 0.45) {
+          const burstAlpha = 1 - deathProgress / 0.45;
+          const rOuter = sim.player.radius * (1.5 + deathProgress * 1.6);
+          const rInner = rOuter * 0.44;
+          ctx.fillStyle = `rgba(254, 240, 138, ${burstAlpha * 0.9})`;
+          ctx.beginPath();
+          for (let i = 0; i < 16; i++) {
+            const ang = (i * Math.PI) / 8 + deathProgress * 0.6;
+            const r = i % 2 === 0 ? rOuter : rInner;
+            if (i === 0) ctx.moveTo(Math.cos(ang) * r, Math.sin(ang) * r);
+            else ctx.lineTo(Math.cos(ang) * r, Math.sin(ang) * r);
+          }
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      // Draw player mascot with leaf umbrella (bold larger scale, smooth mascot float & crash tumble)
       const p = sim.player;
-      const drawDim = Math.round(p.radius * 3.9);
+      const drawDim = Math.round(p.radius * 4.2);
       const bobY =
         sim.state === 'PLAYING'
           ? Math.sin(sim.elapsedSec * PHYSICS_CONFIG.floatFreqRad) *
-            PHYSICS_CONFIG.floatAmpPx
+            (PHYSICS_CONFIG.floatAmpPx + 1.5)
           : 0;
 
       ctx.save();
       ctx.translate(p.x, p.y + bobY);
-      ctx.rotate(p.tiltRad);
+
+      if (sim.state === 'DYING') {
+        ctx.rotate(p.tiltRad - sim.deathSpin);
+        const crashScale = 1 + Math.sin((0.85 - sim.deathTimer) * 18) * 0.08;
+        ctx.scale(crashScale, 2 - crashScale);
+      } else if (sim.state === 'GAME_OVER') {
+        ctx.rotate(p.tiltRad - sim.deathSpin);
+      } else {
+        ctx.rotate(p.tiltRad);
+      }
 
       const boost = p.flapBoostTimer > 0 ? p.flapBoostTimer / 0.24 : 0;
       const sx = 1 - boost * 0.08;
       const sy = 1 + boost * 0.1;
       ctx.scale(sx, sy);
 
-      if (p.invulnTimer > 0) {
-        ctx.strokeStyle = 'rgba(110, 231, 183, 0.8)';
-        ctx.lineWidth = 3;
+      if (p.invulnTimer > 0 && sim.state === 'PLAYING') {
+        ctx.strokeStyle = 'rgba(110, 231, 183, 0.85)';
+        ctx.lineWidth = 3.5;
         ctx.beginPath();
-        ctx.arc(0, 0, p.radius * 1.45, 0, Math.PI * 2);
+        ctx.arc(0, 0, p.radius * 1.48, 0, Math.PI * 2);
         ctx.stroke();
       }
 
@@ -1175,12 +1393,24 @@ export function BioFlyGameModal({
       }
       ctx.restore();
 
+      // Warm coral hit-flash overlay at moment of collision
+      if (sim.hitFlashTimer > 0) {
+        ctx.fillStyle = `rgba(251, 113, 133, ${(sim.hitFlashTimer / 0.22) * 0.34})`;
+        ctx.fillRect(0, 0, sim.width, sim.height);
+      }
+
       ctx.restore();
     };
 
     rafId = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(rafId);
-  }, [open, selectedUnitId, openQuizGate, finishRunAsGameOver]);
+  }, [open, selectedUnitId, openQuizGate, finishRunAsGameOver, triggerDeathSequence, emitParticleBurst]);
+
+  useEffect(() => {
+    if (!open) {
+      notifyProgressUpdated();
+    }
+  }, [open]);
 
   if (!open) return null;
 
@@ -1233,36 +1463,32 @@ export function BioFlyGameModal({
             </div>
           </div>
 
-          {/* Mobile Portrait Loading Screen matched to the same cyan-teal illustration style */}
-          <div className="flex md:hidden flex-col items-center justify-between w-full h-full px-6 py-10 text-center bg-gradient-to-b from-[#00b4e6] via-[#00a9b5] to-[#00838f]">
-            <div className="text-xs font-mono font-bold tracking-wider uppercase text-cyan-50/90">
-              3BT1 · {activeUnitLabel}
-            </div>
-
-            <div className="w-full max-w-[300px] aspect-square rounded-3xl overflow-hidden shadow-2xl border-4 border-white/30 bg-[#00b4d8]">
+          {/* Mobile Portrait Loading Screen using the custom vertical Loading Artwork */}
+          <div className="flex md:hidden items-center justify-center w-full h-full p-4 bg-gradient-to-b from-[#0099c4] via-[#009aa6] to-[#007a8c]">
+            <div className="relative aspect-[9/16] h-full max-h-[92vh] max-w-[92vw] rounded-3xl overflow-hidden shadow-2xl border-2 border-cyan-200/35">
               <img
-                src={GAME_ART_ASSETS.iconSquare}
-                alt="Bio-Flug Ladebild"
+                src={GAME_ART_ASSETS.loadingPortrait}
+                alt="Bio-Flug Spiel lädt"
                 className="w-full h-full object-cover"
               />
-            </div>
-
-            <div className="w-full max-w-[290px] space-y-3">
               <div
-                className="font-display text-3xl font-black tracking-wide text-emerald-100"
-                style={{ textShadow: '0 3px 0 #0b2545, 0 6px 14px rgba(11,37,69,0.5)' }}
+                aria-label={`Ladefortschritt ${loadProgress}%`}
+                className="absolute rounded-full overflow-hidden"
+                style={{
+                  left: '8.8%',
+                  width: '82.4%',
+                  bottom: '8.1%',
+                  height: '4.4%',
+                }}
               >
-                LOADING...
-              </div>
-              <div className="w-full h-6 rounded-full bg-[#092338] border-2 border-emerald-300/80 p-1 shadow-lg overflow-hidden">
                 <div
-                  className="h-full rounded-full bg-gradient-to-r from-[#16a34a] via-[#4ade80] to-[#2dd4bf] transition-[width] duration-200"
-                  style={{ width: `${Math.max(10, loadProgress)}%` }}
+                  className="h-full rounded-full bg-gradient-to-r from-[#16a34a] via-[#4ade80] to-[#34d399] transition-[width] duration-100 shadow-[0_0_16px_rgba(74,222,128,0.85)]"
+                  style={{ width: `${Math.max(8, loadProgress)}%` }}
                 />
               </div>
-              <p className="text-xs font-semibold text-white/90 tabular-nums">
-                Sprites &amp; Lernfragen werden vorbereitet ({loadProgress}%)
-              </p>
+              <div className="absolute right-3 bottom-2 text-[11px] font-mono font-bold text-white/95 bg-[#0b2545]/75 px-2 py-0.5 rounded-lg tabular-nums">
+                {loadProgress}%
+              </div>
             </div>
           </div>
         </div>
@@ -1544,46 +1770,65 @@ export function BioFlyGameModal({
           </div>
         )}
 
-        {/* DNA WISSENS-STRANG QUIZ GATE Modal */}
+        {/* DNA WISSENS-STRANG QUIZ GATE Modal (Frosted Crystal Glass — live game stays visible behind) */}
         {screenState === 'QUIZ_GATE' && activeQuestion && (
           <div
             className="absolute inset-0 z-20 flex items-center justify-center p-3 sm:p-5 overflow-y-auto"
-            style={{ backgroundColor: 'rgba(4, 27, 45, 0.68)' }}
+            style={{ backgroundColor: 'rgba(4, 27, 45, 0.20)' }}
           >
             <div
+              key={activeQuestion.id}
               data-testid="quiz-gate-modal"
-              className="w-full max-w-xl rounded-3xl bg-white p-5 sm:p-7 shadow-2xl border-2 border-emerald-400 text-[#0b2545] my-auto"
+              className="animate-quiz-glass relative w-full max-w-xl rounded-3xl p-5 sm:p-7 text-[#071d38] my-auto backdrop-blur-xl overflow-hidden"
+              style={{
+                background:
+                  'linear-gradient(155deg, rgba(255, 255, 255, 0.72) 0%, rgba(236, 253, 245, 0.56) 100%)',
+                border: '1.5px solid rgba(255, 255, 255, 0.78)',
+                boxShadow:
+                  '0 22px 54px rgba(4, 27, 45, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.85)',
+              }}
             >
-              <div className="flex items-center justify-between gap-2 mb-3">
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-emerald-50 text-[#0f766e] border border-emerald-200 text-xs font-extrabold">
-                  <Sparkles className="w-3.5 h-3.5" />
+              {/* Soft specular top edge highlight */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-white/45 to-transparent"
+              />
+
+              <div className="relative flex items-center justify-between gap-2 mb-3 pb-2.5 border-b border-white/45">
+                <span className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-[#0f5c4d]">
+                  <Sparkles className="w-3.5 h-3.5 text-[#0d9488]" />
                   Wissens-Strang · {activeQuestion.unitLabel}
                 </span>
-                <span className="text-xs font-mono font-bold text-slate-500 tabular-nums">
+                <span className="text-xs font-mono font-bold text-[#0b2545]/75 tabular-nums">
                   Tor #{gatesCleared + 1}
                 </span>
               </div>
 
-              <h3 className="font-display text-lg sm:text-xl font-bold text-[#0b2545] leading-snug mb-4">
+              <h3 className="relative font-display text-lg sm:text-xl font-extrabold text-[#071d38] leading-snug mb-4 drop-shadow-[0_1px_0_rgba(255,255,255,0.65)]">
                 {activeQuestion.prompt}
               </h3>
 
-              <div className="space-y-2.5">
+              <div className="relative space-y-2.5">
                 {activeQuestion.options.map((opt, idx) => {
                   const isChosen = selectedAnswerIdx === idx;
                   const isRight = idx === activeQuestion.correctIndex;
                   const revealed = selectedAnswerIdx !== null;
 
                   let styleClass =
-                    'bg-slate-50 border-slate-200 text-[#0b2545] hover:border-[#0d9488] hover:bg-emerald-50/40';
+                    'bg-white/55 hover:bg-white/80 border-white/75 text-[#071d38] hover:border-emerald-400/80 shadow-sm hover:-translate-y-0.5';
+                  let feedbackAnim = '';
                   if (revealed) {
                     if (isRight) {
                       styleClass =
-                        'bg-emerald-50 border-emerald-500 text-emerald-950 font-bold';
+                        'bg-emerald-400/32 border-emerald-600/80 text-emerald-950 font-bold shadow-[0_4px_18px_rgba(16,185,129,0.28)]';
+                      feedbackAnim = 'animate-quiz-correct';
                     } else if (isChosen) {
-                      styleClass = 'bg-rose-50 border-rose-500 text-rose-950';
+                      styleClass =
+                        'bg-rose-400/32 border-rose-500/85 text-rose-950 font-semibold';
+                      feedbackAnim = 'animate-quiz-wrong';
                     } else {
-                      styleClass = 'bg-slate-50 border-slate-200 text-slate-400';
+                      styleClass =
+                        'bg-white/30 border-white/45 text-[#0b2545]/55';
                     }
                   }
 
@@ -1593,21 +1838,30 @@ export function BioFlyGameModal({
                       type="button"
                       disabled={revealed}
                       onClick={() => handleSelectQuizAnswer(idx)}
-                      className={`w-full min-h-[48px] px-4 py-3 rounded-xl border text-left text-xs sm:text-sm flex items-center justify-between gap-3 transition-colors ${
+                      style={{
+                        animationDelay: revealed ? '0ms' : `${65 + idx * 55}ms`,
+                      }}
+                      className={`animate-quiz-option relative overflow-hidden w-full min-h-[48px] px-4 py-3 rounded-xl border text-left text-xs sm:text-sm flex items-center justify-between gap-3 backdrop-blur-md transition-[background-color,border-color,transform,box-shadow] duration-200 ${
                         revealed ? 'cursor-default' : 'cursor-pointer'
-                      } ${styleClass}`}
+                      } ${styleClass} ${feedbackAnim}`}
                     >
-                      <span className="flex items-center gap-2.5 min-w-0">
-                        <span className="w-6 h-6 rounded-lg bg-white border border-current/20 flex items-center justify-center font-mono text-xs font-bold shrink-0">
+                      {revealed && isRight && (
+                        <span
+                          aria-hidden="true"
+                          className="animate-card-shimmer pointer-events-none absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-white/55 to-transparent"
+                        />
+                      )}
+                      <span className="relative flex items-center gap-2.5 min-w-0">
+                        <span className="w-6 h-6 rounded-lg bg-white/80 border border-white/90 flex items-center justify-center font-mono text-xs font-bold shrink-0 shadow-xs">
                           {idx + 1}
                         </span>
                         <span className="leading-snug">{opt}</span>
                       </span>
                       {revealed && isRight && (
-                        <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+                        <CheckCircle2 className="relative w-5 h-5 text-emerald-700 shrink-0" />
                       )}
                       {revealed && isChosen && !isRight && (
-                        <XCircle className="w-5 h-5 text-rose-600 shrink-0" />
+                        <XCircle className="relative w-5 h-5 text-rose-700 shrink-0" />
                       )}
                     </button>
                   );
@@ -1615,12 +1869,12 @@ export function BioFlyGameModal({
               </div>
 
               {selectedAnswerIdx !== null && (
-                <div className="mt-4 space-y-3">
+                <div className="animate-quiz-reveal relative mt-4 space-y-3">
                   <div
-                    className={`rounded-xl p-3 text-xs sm:text-sm leading-relaxed border ${
+                    className={`rounded-xl p-3 text-xs sm:text-sm leading-relaxed border backdrop-blur-md ${
                       selectedAnswerIdx === activeQuestion.correctIndex
-                        ? 'bg-emerald-50 border-emerald-200 text-emerald-950'
-                        : 'bg-rose-50 border-rose-200 text-rose-950'
+                        ? 'bg-emerald-50/78 border-emerald-400/70 text-emerald-950'
+                        : 'bg-rose-50/82 border-rose-400/70 text-rose-950'
                     }`}
                   >
                     <span className="font-bold block mb-0.5">
@@ -1635,7 +1889,7 @@ export function BioFlyGameModal({
                     <button
                       type="button"
                       onClick={handleContinueAfterCorrectGate}
-                      className="w-full min-h-[48px] rounded-xl bg-[#0d9488] hover:bg-[#0f766e] text-white font-display font-bold text-sm sm:text-base flex items-center justify-center gap-2 cursor-pointer shadow-md"
+                      className="w-full min-h-[48px] rounded-xl bg-[#0d9488] hover:bg-[#0f766e] text-white font-display font-bold text-sm sm:text-base flex items-center justify-center gap-2 cursor-pointer shadow-lg transition-transform active:scale-[0.98]"
                     >
                       <Play className="w-4 h-4 fill-current" />
                       <span>Weiter fliegen</span>
@@ -1646,7 +1900,7 @@ export function BioFlyGameModal({
                       onClick={() =>
                         finishRunAsGameOver('Falsche Antwort am DNA-Wissensstrang.')
                       }
-                      className="w-full min-h-[48px] rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-display font-bold text-sm sm:text-base flex items-center justify-center gap-2 cursor-pointer shadow-md"
+                      className="w-full min-h-[48px] rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-display font-bold text-sm sm:text-base flex items-center justify-center gap-2 cursor-pointer shadow-lg transition-transform active:scale-[0.98]"
                     >
                       <span>Zur Auswertung</span>
                     </button>
@@ -1661,11 +1915,11 @@ export function BioFlyGameModal({
         {screenState === 'GAME_OVER' && (
           <div
             className="absolute inset-0 z-20 flex items-center justify-center p-4"
-            style={{ backgroundColor: 'rgba(4, 27, 45, 0.65)' }}
+            style={{ backgroundColor: 'rgba(4, 27, 45, 0.42)' }}
           >
             <div
               data-testid="game-over-modal"
-              className="w-full max-w-md rounded-3xl bg-white p-6 sm:p-7 shadow-2xl border-2 border-slate-200 text-[#0b2545]"
+              className="animate-quiz-glass w-full max-w-md rounded-3xl bg-white/88 backdrop-blur-xl p-6 sm:p-7 shadow-2xl border border-white/75 text-[#0b2545]"
             >
               <div className="flex items-center gap-3 mb-3">
                 <div className="w-12 h-12 rounded-2xl bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-600 shrink-0">

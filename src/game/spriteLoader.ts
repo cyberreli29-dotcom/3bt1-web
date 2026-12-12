@@ -15,7 +15,7 @@ export interface LoadedSprites {
   gasCreature: SpriteAsset;
 }
 
-const MAX_PROCESSING_DIM = 360;
+const MAX_PROCESSING_DIM = 420;
 
 function loadImageElement(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -244,8 +244,9 @@ export async function preloadAllGameSprites(
     },
   ];
 
-  // Also warm up loading backdrop + icons in browser cache silently
+  // Also warm up loading backdrops + icons in browser cache silently
   void loadImageElement(GAME_ART_ASSETS.loadingLandscape).catch(() => {});
+  void loadImageElement(GAME_ART_ASSETS.loadingPortrait).catch(() => {});
   void loadImageElement(GAME_ART_ASSETS.iconSquare).catch(() => {});
 
   const result: Partial<LoadedSprites> = {};

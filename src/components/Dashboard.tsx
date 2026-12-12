@@ -3,6 +3,7 @@ import {
   BookOpen,
   Inbox,
   LogOut,
+  MessageCircle,
   Send,
   UserCheck,
   Users,
@@ -21,6 +22,7 @@ import {
   fetchClassTests,
   fetchDonations,
   logActivity,
+  updateDonationStatus,
   updateOwnProfile,
 } from '../services/firestoreService';
 import type {
@@ -37,6 +39,7 @@ import type {
 } from '../types';
 import { AvatarCanvas } from './AvatarCanvas';
 import { BrandLogo } from './BrandLogo';
+import { ChatView } from './ChatView';
 import { DonateView } from './DonateView';
 import { InboxView } from './InboxView';
 import { MascotAvatar } from './MascotAvatar';
@@ -66,6 +69,10 @@ export function Dashboard() {
   const [selectedTest, setSelectedTest] = useState<TestItem | null>(null);
   const [selectedTestStep, setSelectedTestStep] = useState<StudioStepId>('media');
   const [lightboxSrc, setLightboxSrc] = useState<string | null>(null);
+  const [inboxSenderFilter, setInboxSenderFilter] = useState<{
+    uid: string;
+    name: string;
+  } | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [tourActive, setTourActive] = useState(false);
   const [gameOpen, setGameOpen] = useState(false);
@@ -151,6 +158,16 @@ export function Dashboard() {
     }
   }, [loadTests, loadDonations, loadAdminUsers, isAdmin, user]);
 
+  useEffect(() => {
+    if (!isAdmin || !user) return;
+    if (activeView === 'inbox') {
+      void loadDonations();
+    } else if (activeView === 'users') {
+      void loadAdminUsers();
+      void loadDonations();
+    }
+  }, [activeView, isAdmin, user, loadDonations, loadAdminUsers]);
+
   // Auto-start dashboard tutorial immediately on first login on this device
   useEffect(() => {
     if ((!user && !isEarlyAccess) || !profile) return;
@@ -208,6 +225,14 @@ export function Dashboard() {
         text: 'Öffne jeden Test für strukturierte Zusammenfassungen, Übungsaufgaben und Mindmaps.',
       },
       {
+        target: '#nav-chat-btn',
+        mood: 'excited',
+        view: 'tests',
+        prefer: 'bottom',
+        title: 'Klassen-Chat in Echtzeit',
+        text: 'Im Klassen-Chat schreiben alle angemeldeten Mitschülerinnen, Mitschüler und Admins live miteinander.',
+      },
+      {
         target: '#nav-donate-btn',
         mood: 'excited',
         view: 'tests',
@@ -232,7 +257,7 @@ export function Dashboard() {
           mood: 'happy',
           view: 'tests',
           prefer: 'bottom',
-          title: 'Admin: Spenden-Posteingang',
+          title: 'Admin: Eingegangene Einsendungen',
           text: 'Hier prüfst du alle hochgeladenen Fotos deiner Klasse und markierst erledigte Spenden.',
         },
         {
@@ -240,8 +265,8 @@ export function Dashboard() {
           mood: 'excited',
           view: 'tests',
           prefer: 'bottom',
-          title: 'Admin: Spielertitel & Rechte',
-          text: 'Vergib leuchtende Spielertitel und benenne weitere Klassen-Admins.',
+          title: 'Admin: Accounts, Aktivität & Titel',
+          text: 'Sieh alle Account-Aktivitäten live, prüfe Einsendungen pro Account, vergib Titel oder sprich Timeouts aus.',
         }
       );
     }
@@ -298,6 +323,22 @@ export function Dashboard() {
     }
   };
 
+  const handleToggleDonationStatus = async (
+    donationId: string,
+    nextStatus: 'open' | 'done'
+  ) => {
+    if (!user || !isAdmin) return;
+    setActionError(null);
+    try {
+      await updateDonationStatus(donationId, nextStatus);
+      setDonations((prev) =>
+        prev.map((d) => (d.id === donationId ? { ...d, status: nextStatus } : d))
+      );
+    } catch {
+      setActionError('Status der Einsendung konnte nicht aktualisiert werden.');
+    }
+  };
+
   const handleSaveOwnProfile = async (
     newUsername: string,
     avatar: AvatarConfig
@@ -306,7 +347,7 @@ export function Dashboard() {
       throw new Error('Zum dauerhaften Speichern wird ein Account benötigt.');
     }
     setActionError(null);
-    await updateOwnProfile(user.uid, newUsername, avatar);
+    await updateOwnProfile(user.uid, newUsername, avatar, isAdmin);
     void logActivity({
       actorUid: user.uid,
       actorName: newUsername.trim() || profile.username,
@@ -453,51 +494,65 @@ export function Dashboard() {
         </div>
       </header>
 
-      <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 py-4 sm:py-7">
+      <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 pt-4 pb-22 md:py-7">
         <nav
           id="nav-tabs"
           aria-label="Bereiche der Lernplattform"
-          className="flex items-center gap-2 mb-5 sm:mb-6 overflow-x-auto no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0 pb-1"
+          className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 mb-5 sm:mb-6"
         >
           <button
             type="button"
             onClick={() => setActiveView('tests')}
-            className={`inline-flex items-center gap-2 px-4 min-h-[44px] rounded-xl text-xs sm:text-sm font-semibold border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+            className={`inline-flex items-center justify-center sm:justify-start gap-2 px-3 sm:px-4 min-h-[44px] rounded-xl text-xs sm:text-sm font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
               activeView === 'tests'
                 ? 'bg-[#0b2545] text-white border-[#0b2545] shadow-xs'
                 : 'bg-white text-slate-600 border-[#d8e6df] hover:text-[#0b2545] hover:border-[#0d9488]'
             }`}
           >
-            <BookOpen className="w-4 h-4" />
-            <span>Tests &amp; Lernmaterial</span>
+            <BookOpen className="w-4 h-4 shrink-0" />
+            <span className="truncate">Tests &amp; Material</span>
+          </button>
+
+          <button
+            type="button"
+            id="nav-chat-btn"
+            onClick={() => setActiveView('chat')}
+            className={`inline-flex items-center justify-center sm:justify-start gap-2 px-3 sm:px-4 min-h-[44px] rounded-xl text-xs sm:text-sm font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
+              activeView === 'chat'
+                ? 'bg-[#0b2545] text-white border-[#0b2545] shadow-xs'
+                : 'bg-white text-slate-600 border-[#d8e6df] hover:text-[#0b2545] hover:border-[#0d9488]'
+            }`}
+          >
+            <MessageCircle className="w-4 h-4 shrink-0" />
+            <span className="truncate">Klassen-Chat</span>
           </button>
 
           <button
             type="button"
             id="nav-donate-btn"
             onClick={() => setActiveView('donate')}
-            className={`inline-flex items-center gap-2 px-4 min-h-[44px] rounded-xl text-xs sm:text-sm font-semibold border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+            className={`inline-flex items-center justify-center sm:justify-start gap-2 px-3 sm:px-4 min-h-[44px] rounded-xl text-xs sm:text-sm font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
               activeView === 'donate'
                 ? 'bg-[#0b2545] text-white border-[#0b2545] shadow-xs'
                 : 'bg-white text-slate-600 border-[#d8e6df] hover:text-[#0b2545] hover:border-[#0d9488]'
             }`}
           >
-            <Send className="w-4 h-4" />
-            <span>Mitschriften spenden</span>
+            <Send className="w-4 h-4 shrink-0" />
+            <span className="truncate">Spenden</span>
           </button>
 
           <button
             type="button"
             id="nav-profile-btn"
             onClick={() => setActiveView('profile')}
-            className={`inline-flex items-center gap-2 px-4 min-h-[44px] rounded-xl text-xs sm:text-sm font-semibold border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+            className={`inline-flex items-center justify-center sm:justify-start gap-2 px-3 sm:px-4 min-h-[44px] rounded-xl text-xs sm:text-sm font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
               activeView === 'profile'
                 ? 'bg-[#0b2545] text-white border-[#0b2545] shadow-xs'
                 : 'bg-white text-slate-600 border-[#d8e6df] hover:text-[#0b2545] hover:border-[#0d9488]'
             }`}
           >
-            <UserCheck className="w-4 h-4" />
-            <span>Mein Profil &amp; Avatar</span>
+            <UserCheck className="w-4 h-4 shrink-0" />
+            <span className="truncate">Mein Profil</span>
           </button>
 
           {isAdmin && (
@@ -505,29 +560,32 @@ export function Dashboard() {
               <button
                 type="button"
                 id="nav-inbox-btn"
-                onClick={() => setActiveView('inbox')}
-                className={`inline-flex items-center gap-2 px-4 min-h-[44px] rounded-xl text-xs sm:text-sm font-semibold border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                onClick={() => {
+                  setInboxSenderFilter(null);
+                  setActiveView('inbox');
+                }}
+                className={`inline-flex items-center justify-center sm:justify-start gap-2 px-3 sm:px-4 min-h-[44px] rounded-xl text-xs sm:text-sm font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
                   activeView === 'inbox'
-                    ? 'bg-[#0b2545] text-white border-[#0b2545] shadow-xs'
-                    : 'bg-white text-slate-600 border-[#d8e6df] hover:text-[#0b2545] hover:border-[#0d9488]'
+                    ? 'bg-[#0d9488] text-white border-[#0d9488] shadow-xs'
+                    : 'bg-emerald-50/80 text-[#0b2545] border-emerald-300 hover:bg-emerald-100/70'
                 }`}
               >
-                <Inbox className="w-4 h-4" />
-                <span>Eingang ({donations.length})</span>
+                <Inbox className="w-4 h-4 shrink-0" />
+                <span className="truncate">Eingang ({donations.length})</span>
               </button>
 
               <button
                 type="button"
                 id="nav-users-btn"
                 onClick={() => setActiveView('users')}
-                className={`inline-flex items-center gap-2 px-4 min-h-[44px] rounded-xl text-xs sm:text-sm font-semibold border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                className={`inline-flex items-center justify-center sm:justify-start gap-2 px-3 sm:px-4 min-h-[44px] rounded-xl text-xs sm:text-sm font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
                   activeView === 'users'
-                    ? 'bg-[#0b2545] text-white border-[#0b2545] shadow-xs'
-                    : 'bg-white text-slate-600 border-[#d8e6df] hover:text-[#0b2545] hover:border-[#0d9488]'
+                    ? 'bg-[#0d9488] text-white border-[#0d9488] shadow-xs'
+                    : 'bg-emerald-50/80 text-[#0b2545] border-emerald-300 hover:bg-emerald-100/70'
                 }`}
               >
-                <Users className="w-4 h-4" />
-                <span>Benutzer &amp; Titel</span>
+                <Users className="w-4 h-4 shrink-0" />
+                <span className="truncate">Accounts &amp; Log</span>
               </button>
             </>
           )}
@@ -559,6 +617,16 @@ export function Dashboard() {
           />
         )}
 
+        {activeView === 'chat' && (
+          <ChatView
+            userUid={user?.uid || null}
+            profile={profile}
+            isAdmin={isAdmin}
+            isEarlyAccess={isEarlyAccess}
+            onRequestLogin={logout}
+          />
+        )}
+
         {activeView === 'donate' && (
           <DonateView
             ownDonations={ownDonations}
@@ -585,6 +653,10 @@ export function Dashboard() {
           <InboxView
             donations={donations}
             loading={donationsLoading}
+            selectedSenderFilter={inboxSenderFilter}
+            onClearSenderFilter={() => setInboxSenderFilter(null)}
+            onRefresh={loadDonations}
+            onToggleStatus={handleToggleDonationStatus}
             onDeleteDonation={handleDeleteDonation}
             onOpenLightbox={setLightboxSrc}
           />
@@ -596,13 +668,115 @@ export function Dashboard() {
             loading={usersLoading}
             activityLogs={activityLogs}
             logsLoading={logsLoading}
+            donations={donations}
             currentUid={user.uid}
-            onRefresh={loadAdminUsers}
+            onRefresh={async () => {
+              await Promise.all([loadAdminUsers(), loadDonations()]);
+            }}
+            onOpenInbox={() => {
+              setInboxSenderFilter(null);
+              setActiveView('inbox');
+            }}
+            onOpenUserDonations={(senderUid, senderName) => {
+              setInboxSenderFilter({ uid: senderUid, name: senderName });
+              setActiveView('inbox');
+            }}
             onSaveUser={handleAdminSaveUser}
             onModerateUser={handleAdminModerateUser}
           />
         )}
       </main>
+
+      <nav
+        aria-label="Mobile Schnellnavigation"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-30 h-15 bg-white/95 backdrop-blur-md border-t border-[#d8e6df] shadow-[0_-4px_16px_rgba(11,37,69,0.06)]"
+      >
+        <div
+          className={`grid h-full items-center ${
+            isAdmin ? 'grid-cols-5' : 'grid-cols-4'
+          }`}
+        >
+          <button
+            type="button"
+            onClick={() => setActiveView('tests')}
+            className={`h-full flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold cursor-pointer ${
+              activeView === 'tests' ? 'text-[#0b2545]' : 'text-slate-500'
+            }`}
+          >
+            <BookOpen className="w-5 h-5" />
+            <span>Tests</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveView('chat')}
+            className={`h-full flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold cursor-pointer ${
+              activeView === 'chat' ? 'text-[#0d9488]' : 'text-slate-500'
+            }`}
+          >
+            <MessageCircle className="w-5 h-5" />
+            <span>Chat</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveView('donate')}
+            className={`h-full flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold cursor-pointer ${
+              activeView === 'donate' ? 'text-[#0b2545]' : 'text-slate-500'
+            }`}
+          >
+            <Send className="w-5 h-5" />
+            <span>Spenden</span>
+          </button>
+
+          {isAdmin ? (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  setInboxSenderFilter(null);
+                  setActiveView('inbox');
+                }}
+                className={`relative h-full flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold cursor-pointer ${
+                  activeView === 'inbox' ? 'text-[#0d9488]' : 'text-slate-600'
+                }`}
+              >
+                <div className="relative">
+                  <Inbox className="w-5 h-5" />
+                  {donations.length > 0 && (
+                    <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-md bg-[#0d9488] text-white text-[9px] font-extrabold flex items-center justify-center tabular-nums">
+                      {donations.length}
+                    </span>
+                  )}
+                </div>
+                <span>Eingang</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveView('users')}
+                className={`h-full flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold cursor-pointer ${
+                  activeView === 'users' ? 'text-[#0d9488]' : 'text-slate-600'
+                }`}
+              >
+                <Users className="w-5 h-5" />
+                <span>Accounts</span>
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setActiveView('profile')}
+              className={`h-full flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold cursor-pointer ${
+                activeView === 'profile' ? 'text-[#0b2545]' : 'text-slate-500'
+              }`}
+            >
+              <UserCheck className="w-5 h-5" />
+              <span>Profil</span>
+            </button>
+          )}
+        </div>
+      </nav>
 
       <TestDetailModal
         test={selectedTest}
