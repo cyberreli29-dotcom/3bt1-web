@@ -43,6 +43,7 @@ import { ChatView } from './ChatView';
 import { DonateView } from './DonateView';
 import { InboxView } from './InboxView';
 import { MascotAvatar } from './MascotAvatar';
+import { OfflineIndicator, PWAInstallButton } from './PWAInstallButton';
 import { ProfileView } from './ProfileView';
 import { TestDetailModal } from './TestDetailModal';
 import { TestsView } from './TestsView';
@@ -440,6 +441,8 @@ export function Dashboard() {
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+            <PWAInstallButton compact />
+
             <button
               type="button"
               id="mascot-nav-btn"
@@ -826,6 +829,8 @@ export function Dashboard() {
           if (step.view) setActiveView(step.view);
         }}
       />
+
+      <OfflineIndicator />
     </div>
   );
 }
