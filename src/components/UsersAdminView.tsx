@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   Ban,
@@ -149,7 +149,23 @@ function UserAdminCard({
   const [saving, setSaving] = useState(false);
   const [modBusy, setModBusy] = useState(false);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [showDetails, setShowDetails] = useState(false);
+
+  useEffect(() => {
+    setUsername(entry.profile.username);
+    setTitleText(entry.profile.titleText);
+    setTitleGlow(entry.profile.titleGlow);
+    setMakeAdmin(entry.isAdmin);
+    setReason(entry.moderationReason || '');
+  }, [
+    entry.profile.uid,
+    entry.profile.username,
+    entry.profile.titleText,
+    entry.profile.titleGlow,
+    entry.isAdmin,
+    entry.moderationReason,
+  ]);
 
   const isBootstrapped =
     entry.email.toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase();
@@ -161,6 +177,7 @@ function UserAdminCard({
   const handleSave = async () => {
     setSaving(true);
     setSavedNotice(null);
+    setSaveError(null);
     try {
       await onSaveUser(
         entry.profile.uid,
@@ -170,6 +187,10 @@ function UserAdminCard({
         makeAdmin
       );
       setSavedNotice('Gespeichert');
+    } catch (err) {
+      setSaveError(
+        err instanceof Error ? err.message : 'Speichern fehlgeschlagen.'
+      );
     } finally {
       setSaving(false);
     }
@@ -358,29 +379,45 @@ function UserAdminCard({
           placeholder="z.B. Bio-Legende, Spenden-König..."
           className="w-full min-h-[42px] px-3 py-2 border border-slate-300 rounded-xl text-sm bg-white"
         />
-        <div className="flex flex-wrap gap-1.5 mt-2">
+        <div className="flex flex-wrap items-center gap-1.5 mt-2">
           {TITLE_PRESETS.map((preset) => {
             const isSelected =
               titleText.trim() === preset.text && titleGlow === preset.glow;
             const isRoyal = preset.glow === 'glow-royal-ruby';
+            const isCyberCreator = preset.glow === 'glow-cyber-creator';
+            const isCustomArtwork = isRoyal || isCyberCreator;
             return (
               <button
                 key={preset.text}
                 type="button"
                 onClick={() => {
                   setSavedNotice(null);
+                  setSaveError(null);
                   setTitleText(preset.text);
                   setTitleGlow(preset.glow);
                 }}
-                className={`min-h-[36px] text-xs font-semibold px-2.5 py-1 rounded-xl border transition-colors cursor-pointer ${
+                aria-label={`Titel-Vorlage ${preset.text} auswählen`}
+                className={`min-h-[42px] text-xs font-semibold rounded-xl border transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5 ${
+                  isCustomArtwork ? 'px-4 py-1.5' : 'px-2.5 py-1'
+                } ${
                   isSelected
                     ? 'border-[#0b2545] bg-[#0b2545] text-white'
                     : isRoyal
-                    ? 'border-amber-300 bg-amber-50/75 text-[#0b2545] hover:bg-amber-100/80'
+                    ? 'border-amber-300 bg-amber-50/85 text-[#0b2545] hover:bg-amber-100/90'
+                    : isCyberCreator
+                    ? 'border-emerald-300 bg-emerald-50/85 text-[#0b2545] hover:bg-emerald-100/90'
                     : 'border-[#d8e6df] bg-[#f4f7f6] text-[#0b2545] hover:bg-emerald-50'
                 }`}
               >
-                {preset.text}
+                {isCustomArtwork ? (
+                  <PlayerTitleBadge
+                    text={preset.text}
+                    glow={preset.glow}
+                    size="sm"
+                  />
+                ) : (
+                  preset.text
+                )}
               </button>
             );
           })}
@@ -388,13 +425,54 @@ function UserAdminCard({
       </div>
 
       <div>
-        <label className="block text-xs font-semibold text-[#0b2545] mb-1">
-          Leuchteffekt
-        </label>
+        <div className="flex items-center justify-between gap-2 flex-wrap mb-1">
+          <label className="block text-xs font-semibold text-[#0b2545]">
+            Leuchteffekt
+          </label>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                setSavedNotice(null);
+                setSaveError(null);
+                if (!titleText.trim()) {
+                  setTitleText('KLASSENSPRECHER');
+                }
+                setTitleGlow('glow-royal-ruby');
+              }}
+              className={`text-[11px] font-bold px-2 py-0.5 rounded-lg border transition-colors cursor-pointer ${
+                titleGlow === 'glow-royal-ruby'
+                  ? 'border-amber-400 bg-amber-100 text-amber-950'
+                  : 'border-amber-200 bg-amber-50 text-amber-900 hover:bg-amber-100'
+              }`}
+            >
+              Flügel-Wappen
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setSavedNotice(null);
+                setSaveError(null);
+                if (!titleText.trim()) {
+                  setTitleText('ERSTELLER');
+                }
+                setTitleGlow('glow-cyber-creator');
+              }}
+              className={`text-[11px] font-bold px-2 py-0.5 rounded-lg border transition-colors cursor-pointer ${
+                titleGlow === 'glow-cyber-creator'
+                  ? 'border-emerald-400 bg-emerald-100 text-emerald-950'
+                  : 'border-emerald-200 bg-emerald-50 text-emerald-900 hover:bg-emerald-100'
+              }`}
+            >
+              Cyber-HUD
+            </button>
+          </div>
+        </div>
         <select
           value={titleGlow}
           onChange={(e) => {
             setSavedNotice(null);
+            setSaveError(null);
             setTitleGlow(e.target.value as GlowStyleId);
           }}
           className="w-full min-h-[42px] px-3 py-2 border border-slate-300 rounded-xl text-sm bg-white"
@@ -414,6 +492,7 @@ function UserAdminCard({
             checked={makeAdmin}
             onChange={(e) => {
               setSavedNotice(null);
+              setSaveError(null);
               setMakeAdmin(e.target.checked);
             }}
             className="w-4 h-4 rounded border-slate-300"
@@ -422,7 +501,7 @@ function UserAdminCard({
         </label>
       )}
 
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-3 flex-wrap">
         <button
           type="button"
           disabled={saving || modBusy}
@@ -435,6 +514,11 @@ function UserAdminCard({
           <span className="text-xs font-bold text-emerald-700">{savedNotice}</span>
         )}
       </div>
+      {saveError && (
+        <p className="text-xs font-semibold text-red-700 bg-red-50 border border-red-200 rounded-xl px-3 py-2">
+          {saveError}
+        </p>
+      )}
 
       {canModerate && (
         <div className="pt-3 border-t border-slate-100 space-y-2.5">

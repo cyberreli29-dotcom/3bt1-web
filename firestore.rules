@@ -72,7 +72,7 @@ service cloud.firestore {
     }
 
     function isValidGlow(glow) {
-      return glow in ['', 'glow-cyber', 'glow-gold', 'glow-holo', 'glow-plasma', 'glow-vip'];
+      return glow in ['', 'glow-cyber', 'glow-gold', 'glow-holo', 'glow-plasma', 'glow-vip', 'glow-royal-ruby', 'glow-cyber-creator'];
     }
 
     function isValidGameCategory(categoryId) {

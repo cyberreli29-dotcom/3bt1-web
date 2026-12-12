@@ -2,6 +2,7 @@ import { GLOW_STYLES } from '../constants/subjects';
 import type { GlowStyleId } from '../types';
 
 export const ROYAL_RUBY_GLOW_ID: GlowStyleId = 'glow-royal-ruby';
+export const CYBER_CREATOR_GLOW_ID: GlowStyleId = 'glow-cyber-creator';
 export const MAX_PLAYER_TITLE_LENGTH = 32;
 
 const VALID_GLOW_IDS = new Set<GlowStyleId>(GLOW_STYLES.map((g) => g.id));
@@ -24,6 +25,10 @@ export function normalizeTitleGlow(
 
 export function isCustomCrestTitleStyle(glow: unknown): boolean {
   return glow === ROYAL_RUBY_GLOW_ID;
+}
+
+export function isCyberCreatorTitleStyle(glow: unknown): boolean {
+  return glow === CYBER_CREATOR_GLOW_ID;
 }
 
 export function formatPlayerTitleDisplayText(text: string): string {

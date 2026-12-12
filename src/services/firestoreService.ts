@@ -46,6 +46,7 @@ import {
   readLocalProgressSnapshot,
   mergeProgressSnapshots,
 } from '../utils/progressSync';
+import { normalizeTitleGlow } from '../utils/playerTitle';
 import {
   BLUEPRINT_LIMITS,
   deriveDefaultUsername,
@@ -592,7 +593,7 @@ export async function adminUpdateUserProfile(
 ): Promise<void> {
   const cleanName = username.trim().slice(0, BLUEPRINT_LIMITS.USERNAME_MAX);
   const cleanTitle = titleText.trim().slice(0, BLUEPRINT_LIMITS.TITLE_TEXT_MAX);
-  const finalGlow: GlowStyleId = cleanTitle ? titleGlow || 'glow-cyber' : '';
+  const finalGlow: GlowStyleId = normalizeTitleGlow(titleGlow, cleanTitle);
 
   const path = `publicProfiles/${targetUid}`;
   try {

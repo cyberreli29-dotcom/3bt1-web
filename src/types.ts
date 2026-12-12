@@ -18,7 +18,8 @@ export type GlowStyleId =
   | 'glow-holo'
   | 'glow-plasma'
   | 'glow-vip'
-  | 'glow-royal-ruby';
+  | 'glow-royal-ruby'
+  | 'glow-cyber-creator';
 
 export type AvatarMode = 'custom' | 'portrait';
 
