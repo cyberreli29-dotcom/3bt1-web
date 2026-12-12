@@ -51,6 +51,8 @@ import { TourOverlay } from './TourOverlay';
 import { UsersAdminView } from './UsersAdminView';
 import { BioFlyGameModal } from './game/BioFlyGameModal';
 import type { StudioStepId } from './studio/LearningUnitStudio';
+import { safeGetLocal, safeSetLocal } from '../utils/storage';
+import { preloadLoadingBackdrops } from '../game/spriteLoader';
 
 const DASH_TOUR_SEEN_PREFIX = '3bt1_tour_dash_seen_';
 
@@ -152,6 +154,7 @@ export function Dashboard() {
   }, [isAdmin, user]);
 
   useEffect(() => {
+    preloadLoadingBackdrops();
     void loadTests();
     void loadDonations();
     if (isAdmin && user) {
@@ -177,7 +180,7 @@ export function Dashboard() {
 
     const tourKeyId = user?.uid || 'early-access';
     const seenKey = `${DASH_TOUR_SEEN_PREFIX}${tourKeyId}`;
-    if (localStorage.getItem(seenKey) === '1') return;
+    if (safeGetLocal(seenKey) === '1') return;
 
     const frame = window.requestAnimationFrame(() => {
       setTourActive(true);
@@ -288,7 +291,7 @@ export function Dashboard() {
 
   const closeDashboardTour = () => {
     const tourKeyId = user?.uid || 'early-access';
-    localStorage.setItem(`${DASH_TOUR_SEEN_PREFIX}${tourKeyId}`, '1');
+    safeSetLocal(`${DASH_TOUR_SEEN_PREFIX}${tourKeyId}`, '1');
     setTourActive(false);
   };
 
@@ -784,6 +787,7 @@ export function Dashboard() {
       <TestDetailModal
         test={selectedTest}
         initialStep={selectedTestStep}
+        isAdmin={isAdmin}
         onClose={() => setSelectedTest(null)}
         onLaunchGame={handleLaunchGame}
       />
