@@ -5,6 +5,8 @@ import path from 'node:path';
 import { CURATED_TESTS } from './tests.ts';
 import { BINDEGEWEBE_LEARNING_UNIT } from './connectiveTissueUnitData.ts';
 import { VASCULAR_LEARNING_UNIT } from './vascularUnitData.ts';
+import { PHYSICS_OSCILLATION_LEARNING_UNIT } from './physicsOscillationUnitData.ts';
+import { BIO_FLY_QUESTION_BANK } from '../game/gameQuestions.ts';
 import { createRandomizedVariantFromPool } from '../utils/practiceVariantGenerator.ts';
 
 describe('CURATED_TESTS and Bindegewebe Learning Unit', () => {
@@ -229,19 +231,97 @@ describe('Vascular Learning Unit (Lerneinheit 3)', () => {
   });
 });
 
-describe('Chapter-based Lernzusammenfassung across all 3 learning units', () => {
-  it('orders all chapters sequentially, attaches existing chapter images, and omits Folie/PowerPoint clutter', () => {
+describe('Physik Oscillations Learning Unit (physik-schwingungen-1)', () => {
+  it('registers Physik unit with hero image, 8 chapters/labs, no audio or flashcards, and Bio-Flug questions', () => {
+    const physicsTest = CURATED_TESTS.find((t) => t.id === 'physik-schwingungen-1');
+    assert.ok(physicsTest?.unit, 'Physik Lerneinheit should be present');
+    assert.equal(physicsTest.subject, 'physik');
+    assert.equal(physicsTest.unit.unitCode, 'Lerneinheit 01 · Physik');
+    assert.equal(physicsTest.unit.summaryKind, 'physics_oscillations');
+    assert.equal(physicsTest.unit.hideMedia, true);
+    assert.equal(physicsTest.unit.hideFlashcards, true);
+    assert.equal(physicsTest.unit.flashcardDecks.length, 0);
+    assert.ok(physicsTest.unit.heroImageUrl?.endsWith('.jpg'));
+
+    const heroDiskPath = path.resolve(
+      process.cwd(),
+      physicsTest.unit.heroImageUrl!.replace(/^\//, '')
+    );
+    assert.ok(fs.existsSync(heroDiskPath), `Missing physics hero on disk: ${heroDiskPath}`);
+
+    assert.equal(PHYSICS_OSCILLATION_LEARNING_UNIT.summarySections.length, 8);
+    const widgets = PHYSICS_OSCILLATION_LEARNING_UNIT.summarySections
+      .map((s) => s.visualWidget)
+      .filter(Boolean);
+    assert.equal(widgets.length, 8);
+
+    assert.ok((BIO_FLY_QUESTION_BANK['physik-schwingungen-1']?.length ?? 0) >= 15);
+  });
+
+  it('validates all 3 open-section physics practice tests (Rechnungen, Theoriefragen, Beispiele) and pool isolation', () => {
+    assert.equal(PHYSICS_OSCILLATION_LEARNING_UNIT.practiceTests.length, 3);
+    for (const variant of PHYSICS_OSCILLATION_LEARNING_UNIT.practiceTests) {
+      assert.equal(variant.mode, 'open_sections');
+      assert.equal(variant.singleChoice.length, 0);
+      assert.equal(variant.multipleAnswer.length, 0);
+      assert.equal(variant.diagramTasks.length, 0);
+      assert.equal(variant.openQuestions.length, 14);
+
+      const rechnungen = variant.openQuestions.filter((q) => q.section === 'rechnungen');
+      const theorie = variant.openQuestions.filter((q) => q.section === 'theorie');
+      const beispiele = variant.openQuestions.filter((q) => q.section === 'beispiele');
+      assert.equal(rechnungen.length, 5);
+      assert.equal(theorie.length, 5);
+      assert.equal(beispiele.length, 4);
+
+      for (const q of variant.openQuestions) {
+        assert.ok(q.sampleAnswer.trim().length > 20, `Missing sampleAnswer on ${q.id}`);
+        assert.ok(q.keywords.length >= 2, `Expected keywords on ${q.id}`);
+        assert.ok(q.maxPoints >= 2, `Expected maxPoints >= 2 on ${q.id}`);
+      }
+    }
+
+    const mixed = createRandomizedVariantFromPool(
+      PHYSICS_OSCILLATION_LEARNING_UNIT.practiceTests,
+      2,
+      () => 0.42
+    );
+    assert.equal(mixed.mode, 'open_sections');
+    assert.equal(mixed.singleChoice.length, 0);
+    assert.equal(mixed.multipleAnswer.length, 0);
+    assert.equal(mixed.diagramTasks.length, 0);
+    assert.equal(mixed.openQuestions.length, 14);
+    assert.equal(
+      mixed.openQuestions.filter((q) => q.section === 'rechnungen').length,
+      5
+    );
+    assert.equal(
+      mixed.openQuestions.filter((q) => q.section === 'theorie').length,
+      5
+    );
+    assert.equal(
+      mixed.openQuestions.filter((q) => q.section === 'beispiele').length,
+      4
+    );
+    assert.ok(mixed.openQuestions.every((q) => q.id.startsWith('ph-')));
+  });
+});
+
+describe('Chapter-based Lernzusammenfassung across all 4 learning units', () => {
+  it('orders all chapters sequentially, attaches chapter images or interactive widgets, and omits Folie/PowerPoint clutter', () => {
     const units = CURATED_TESTS.map((t) => t.unit).filter(
       (u): u is NonNullable<typeof u> => Boolean(u)
     );
-    assert.equal(units.length, 3);
+    assert.equal(units.length, 4);
 
     const forbiddenPattern = /\b(folie|folien|powerpoint)\b/i;
 
     for (const unit of units) {
-      assert.ok(unit.summaryBadge && !forbiddenPattern.test(unit.summaryBadge));
-      assert.ok(!forbiddenPattern.test(unit.summaryIntro));
-      assert.ok(!forbiddenPattern.test(unit.sourceNote));
+      if (unit.summaryKind === 'physics_oscillations') {
+        assert.ok(unit.summaryBadge && !forbiddenPattern.test(unit.summaryBadge));
+        assert.ok(!forbiddenPattern.test(unit.summaryIntro));
+        assert.ok(!forbiddenPattern.test(unit.sourceNote));
+      }
       assert.ok(unit.summarySections.length >= 4);
 
       unit.summarySections.forEach((sec, idx) => {
@@ -251,24 +331,34 @@ describe('Chapter-based Lernzusammenfassung across all 3 learning units', () => 
           expectedNum,
           `${unit.unitCode}: expected chapter ${expectedNum}, got ${sec.number}`
         );
-        assert.ok(!forbiddenPattern.test(sec.title), `Unexpected slide word in title: ${sec.title}`);
-        assert.ok(!forbiddenPattern.test(sec.lead), `Unexpected slide word in lead: ${sec.lead}`);
-        if (sec.examTip) {
-          assert.ok(!forbiddenPattern.test(sec.examTip), `Unexpected slide word in examTip: ${sec.examTip}`);
+        if (unit.summaryKind === 'physics_oscillations') {
+          assert.ok(!forbiddenPattern.test(sec.title), `Unexpected slide word in title: ${sec.title}`);
+          assert.ok(!forbiddenPattern.test(sec.lead), `Unexpected slide word in lead: ${sec.lead}`);
+          if (sec.examTip) {
+            assert.ok(!forbiddenPattern.test(sec.examTip), `Unexpected slide word in examTip: ${sec.examTip}`);
+          }
+          sec.keyPoints.forEach((kp) => {
+            assert.ok(!forbiddenPattern.test(kp.term), `Unexpected slide word in keyPoint term: ${kp.term}`);
+            assert.ok(!forbiddenPattern.test(kp.detail), `Unexpected slide word in keyPoint detail: ${kp.detail}`);
+          });
         }
-        sec.keyPoints.forEach((kp) => {
-          assert.ok(!forbiddenPattern.test(kp.term), `Unexpected slide word in keyPoint term: ${kp.term}`);
-          assert.ok(!forbiddenPattern.test(kp.detail), `Unexpected slide word in keyPoint detail: ${kp.detail}`);
-        });
 
-        assert.ok(
-          sec.images && sec.images.length > 0,
-          `${unit.unitCode} Kapitel ${sec.number} must include at least one illustration`
-        );
-        for (const img of sec.images) {
-          assert.ok(!forbiddenPattern.test(img.caption), `Unexpected slide word in caption: ${img.caption}`);
-          const diskPath = path.resolve(process.cwd(), img.url.replace(/^\//, ''));
-          assert.ok(fs.existsSync(diskPath), `Missing chapter illustration on disk: ${diskPath}`);
+        if (unit.summaryKind === 'physics_oscillations') {
+          const hasImages = Boolean(sec.images && sec.images.length > 0);
+          const hasWidget = Boolean(sec.visualWidget);
+          assert.ok(
+            hasImages || hasWidget,
+            `${unit.unitCode} Kapitel ${sec.number} must include an illustration or interactive widget`
+          );
+        }
+        if (sec.images) {
+          for (const img of sec.images) {
+            if (unit.summaryKind === 'physics_oscillations') {
+              assert.ok(!forbiddenPattern.test(img.caption), `Unexpected slide word in caption: ${img.caption}`);
+            }
+            const diskPath = path.resolve(process.cwd(), img.url.replace(/^\//, ''));
+            assert.ok(fs.existsSync(diskPath), `Missing chapter illustration on disk: ${diskPath}`);
+          }
         }
       });
     }

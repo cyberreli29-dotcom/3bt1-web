@@ -28,6 +28,9 @@ export function BoneDiagramCanvas({
   const isCirculationVasa = task.diagram === 'circulation_vasa';
   const isVesselLayers = task.diagram === 'vessel_layers';
   const isCapillaryTypes = task.diagram === 'capillary_types';
+  const isOscPendulum = task.diagram === 'oscillation_pendulum';
+  const isOscSineCurve = task.diagram === 'oscillation_sine_curve';
+  const isOscPendulumTypes = task.diagram === 'oscillation_pendulum_types';
 
   return (
     <div className="relative w-full bg-[#f8fafc] border border-slate-200 rounded-2xl overflow-hidden select-none">
@@ -584,6 +587,139 @@ export function BoneDiagramCanvas({
           <text x="494" y="166" textAnchor="middle" fontSize="10.5" fontWeight="700" fill="#312e81">TYP C</text>
           <circle cx="492" cy="230" r="36" fill="none" stroke="#4338ca" strokeWidth="4.5" strokeDasharray="10 8" />
           <circle cx="492" cy="230" r="26" fill="#fee2e2" stroke="#dc2626" strokeWidth="4" strokeDasharray="9 9" />
+        </svg>
+      ) : isOscPendulum ? (
+        <svg
+          viewBox="0 0 600 320"
+          className="w-full h-auto block"
+          role="img"
+          aria-label="Schematische Darstellung des Fadenpendels mit Umkehrpunkten, Ruhelage, Amplitude und Rückstellkraft"
+        >
+          {/* Drafting Grid */}
+          <g stroke="#e2e8f0" strokeWidth="0.7">
+            <line x1="150" y1="0" x2="150" y2="320" />
+            <line x1="300" y1="0" x2="300" y2="320" />
+            <line x1="450" y1="0" x2="450" y2="320" />
+            <line x1="0" y1="100" x2="600" y2="100" />
+            <line x1="0" y1="220" x2="600" y2="220" />
+          </g>
+
+          {/* Ceiling Support */}
+          <rect x="210" y="18" width="180" height="14" rx="5" fill="#0b2545" />
+          <circle cx="300" cy="34" r="5" fill="#d97706" />
+
+          {/* Vertical Equilibrium Axis */}
+          <line x1="300" y1="34" x2="300" y2="262" stroke="#64748b" strokeWidth="1.8" strokeDasharray="6 4" />
+          <circle cx="300" cy="232" r="20" fill="#e2e8f0" fillOpacity="0.6" stroke="#64748b" strokeWidth="1.5" strokeDasharray="3 3" />
+
+          {/* Left Turning Point */}
+          <line x1="300" y1="34" x2="128" y2="206" stroke="#94a3b8" strokeWidth="2" strokeDasharray="5 4" />
+          <circle cx="128" cy="206" r="22" fill="#f1f5f9" stroke="#64748b" strokeWidth="2" strokeDasharray="4 3" />
+
+          {/* Right Turning Point (Active Bob) */}
+          <line x1="300" y1="34" x2="472" y2="206" stroke="#0b2545" strokeWidth="3.2" strokeLinecap="round" />
+          <circle cx="472" cy="206" r="22" fill="#0d9488" stroke="#0b2545" strokeWidth="2.5" />
+
+          {/* Swing Arc */}
+          <path d="M 128 206 Q 300 282 472 206" fill="none" stroke="#94a3b8" strokeWidth="1.8" strokeDasharray="4 4" />
+
+          {/* Length Brace on Left */}
+          <line x1="286" y1="42" x2="216" y2="114" stroke="#0284c7" strokeWidth="2.5" />
+
+          {/* Amplitude Bracket */}
+          <line x1="300" y1="282" x2="472" y2="282" stroke="#d97706" strokeWidth="2.8" />
+          <polygon points="472,277 482,282 472,287" fill="#d97706" />
+
+          {/* Restoring Force Arrow back toward equilibrium */}
+          <line x1="454" y1="224" x2="404" y2="246" stroke="#dc2626" strokeWidth="3.2" strokeLinecap="round" />
+          <polygon points="402,240 392,250 406,251" fill="#dc2626" />
+        </svg>
+      ) : isOscSineCurve ? (
+        <svg
+          viewBox="0 0 600 320"
+          className="w-full h-auto block"
+          role="img"
+          aria-label="Harmonisches Auslenkungs-Zeit-Diagramm s(t) mit Amplitude, Periodendauer und Extremwerten"
+        >
+          <rect x="20" y="16" width="560" height="288" rx="14" fill="#ffffff" stroke="#cbd5e1" strokeWidth="1.5" />
+          {/* Axes */}
+          <line x1="76" y1="44" x2="76" y2="284" stroke="#0b2545" strokeWidth="2" />
+          <line x1="76" y1="166" x2="554" y2="166" stroke="#0b2545" strokeWidth="2" />
+          <polygon points="554,161 564,166 554,171" fill="#0b2545" />
+          <text x="556" y="184" textAnchor="end" fontSize="11" fontWeight="700" fill="#0b2545">t</text>
+          <text x="64" y="48" textAnchor="end" fontSize="11" fontWeight="700" fill="#0b2545">s(t)</text>
+
+          {/* Guide Lines +ŝ and -ŝ */}
+          <line x1="76" y1="70" x2="540" y2="70" stroke="#e2e8f0" strokeWidth="1.3" strokeDasharray="4 4" />
+          <line x1="76" y1="262" x2="540" y2="262" stroke="#e2e8f0" strokeWidth="1.3" strokeDasharray="4 4" />
+          <text x="68" y="74" textAnchor="end" fontSize="10.5" fontWeight="700" fill="#0d9488">+ŝ</text>
+          <text x="68" y="266" textAnchor="end" fontSize="10.5" fontWeight="700" fill="#d97706">-ŝ</text>
+
+          {/* Period T span bracket top */}
+          <line x1="90" y1="38" x2="466" y2="38" stroke="#0284c7" strokeWidth="2.4" />
+          <line x1="90" y1="32" x2="90" y2="166" stroke="#94a3b8" strokeWidth="1.2" strokeDasharray="3 3" />
+          <line x1="466" y1="32" x2="466" y2="166" stroke="#94a3b8" strokeWidth="1.2" strokeDasharray="3 3" />
+
+          {/* Clean Sine Curve from x=90 (t=0) over one period of 376px (ends x=466), continuing to x=530 */}
+          <path
+            d="M 90 166 C 122 166, 152 70, 184 70 C 216 70, 246 166, 278 166 C 310 166, 340 262, 372 262 C 404 262, 434 166, 466 166 C 490 166, 514 96, 534 74"
+            fill="none"
+            stroke="#0d9488"
+            strokeWidth="3.8"
+            strokeLinecap="round"
+          />
+
+          {/* Amplitude vertical arrow at T/4 (x=184) */}
+          <line x1="184" y1="166" x2="184" y2="74" stroke="#d97706" strokeWidth="2.2" strokeDasharray="3 2" />
+        </svg>
+      ) : isOscPendulumTypes ? (
+        <svg
+          viewBox="0 0 600 320"
+          className="w-full h-auto block"
+          role="img"
+          aria-label="Vergleich von Federpendel, Fadenpendel und mechanischer Seilwelle"
+        >
+          {/* 3 Panels */}
+          <rect x="16" y="16" width="180" height="288" rx="14" fill="#ecfdf5" stroke="#0d9488" strokeWidth="1.6" />
+          <rect x="210" y="16" width="180" height="288" rx="14" fill="#fffbeb" stroke="#d97706" strokeWidth="1.6" />
+          <rect x="404" y="16" width="180" height="288" rx="14" fill="#eff6ff" stroke="#0284c7" strokeWidth="1.6" />
+
+          <text x="106" y="38" textAnchor="middle" fontSize="10.5" fontWeight="800" fill="#065f46">FEDERPENDEL</text>
+          <text x="300" y="38" textAnchor="middle" fontSize="10.5" fontWeight="800" fill="#92400e">FADENPENDEL</text>
+          <text x="494" y="38" textAnchor="middle" fontSize="10.5" fontWeight="800" fill="#075985">SEILWELLE</text>
+
+          {/* Panel 1: Spring Pendulum */}
+          <rect x="66" y="56" width="80" height="10" rx="3" fill="#0b2545" />
+          <path
+            d="M 106 66 L 106 78 L 122 86 L 90 98 L 122 110 L 90 122 L 122 134 L 90 146 L 106 156 L 106 178"
+            fill="none"
+            stroke="#0b2545"
+            strokeWidth="2.8"
+            strokeLinejoin="round"
+          />
+          <rect x="78" y="178" width="56" height="54" rx="10" fill="#0d9488" stroke="#0b2545" strokeWidth="2.2" />
+          <text x="106" y="278" textAnchor="middle" fontSize="10" fontWeight="700" fill="#065f46">T = 2π·√(m/D)</text>
+
+          {/* Panel 2: Thread Pendulum */}
+          <rect x="260" y="56" width="80" height="10" rx="3" fill="#0b2545" />
+          <line x1="300" y1="66" x2="300" y2="210" stroke="#94a3b8" strokeWidth="1.5" strokeDasharray="4 4" />
+          <line x1="300" y1="66" x2="346" y2="200" stroke="#0b2545" strokeWidth="2.8" strokeLinecap="round" />
+          <circle cx="346" cy="212" r="20" fill="#d97706" stroke="#0b2545" strokeWidth="2.2" />
+          <text x="300" y="278" textAnchor="middle" fontSize="10" fontWeight="700" fill="#92400e">T = 2π·√(l/g)</text>
+
+          {/* Panel 3: Rope Wave */}
+          <line x1="422" y1="168" x2="568" y2="168" stroke="#94a3b8" strokeWidth="1.4" strokeDasharray="4 4" />
+          <path d="M 432 80 L 552 80" stroke="#0284c7" strokeWidth="2.4" />
+          <polygon points="552,75 562,80 552,85" fill="#0284c7" />
+          <path
+            d="M 422 168 Q 458 112 494 168 T 566 168"
+            fill="none"
+            stroke="#0b2545"
+            strokeWidth="3"
+          />
+          <line x1="494" y1="126" x2="494" y2="232" stroke="#d97706" strokeWidth="2" strokeDasharray="3 3" />
+          <circle cx="494" cy="204" r="9" fill="#d97706" stroke="#0b2545" strokeWidth="2" />
+          <text x="494" y="278" textAnchor="middle" fontSize="10" fontWeight="700" fill="#075985">Energie ≠ Materie</text>
         </svg>
       ) : (
         <svg

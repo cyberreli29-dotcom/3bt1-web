@@ -50,18 +50,22 @@ function makeEntry(
   };
 }
 
-test('leaderboard categories cover all and all 3 Anatomie units', () => {
+test('leaderboard categories cover all, Anatomie units, and Physik Schwingungen', () => {
   assert.deepEqual(GAME_LEADERBOARD_CATEGORIES, [
     'all',
     'anatomie-knochen-1',
     'anatomie-bindegewebe-2',
     'anatomie-gefaesssystem-3',
+    'physik-schwingungen-1',
   ]);
   assert.equal(isValidGameLeaderboardCategory('anatomie-knochen-1'), true);
+  assert.equal(isValidGameLeaderboardCategory('physik-schwingungen-1'), true);
   assert.equal(isValidGameLeaderboardCategory('invalid'), false);
   assert.equal(normalizeGameLeaderboardCategory('anatomie-bindegewebe-2'), 'anatomie-bindegewebe-2');
+  assert.equal(normalizeGameLeaderboardCategory('physik-schwingungen-1'), 'physik-schwingungen-1');
   assert.equal(normalizeGameLeaderboardCategory('unknown'), 'all');
   assert.equal(getLeaderboardCategoryLabel('anatomie-gefaesssystem-3'), 'Gefäßsystem');
+  assert.equal(getLeaderboardCategoryLabel('physik-schwingungen-1'), 'Schwingungen');
   assert.equal(buildLeaderboardEntryDocId('u42', 'all'), 'u42__all');
 });
 

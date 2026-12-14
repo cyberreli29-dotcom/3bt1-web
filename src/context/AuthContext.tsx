@@ -25,11 +25,6 @@ import {
   mergeProgressSnapshots,
   readLocalProgressSnapshot,
 } from '../utils/progressSync';
-import {
-  safeGetSession,
-  safeRemoveSession,
-  safeSetSession,
-} from '../utils/storage';
 
 const DEFAULT_SANCTION: UserSanctionInfo = {
   status: 'active',
@@ -115,8 +110,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setSanction(effectiveSanction);
 
     const sessionKey = `3bt1_session_logged_${firebaseUser.uid}`;
-    if (!safeGetSession(sessionKey)) {
-      safeSetSession(sessionKey, '1');
+    if (!sessionStorage.getItem(sessionKey)) {
+      sessionStorage.setItem(sessionKey, '1');
       void recordLoginSession(firebaseUser.uid);
 
       const usedGoogle = firebaseUser.providerData.some(
@@ -338,7 +333,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       });
     }
     if (activeUidRef.current) {
-      safeRemoveSession(`3bt1_session_logged_${activeUidRef.current}`);
+      sessionStorage.removeItem(`3bt1_session_logged_${activeUidRef.current}`);
     }
     activeUidRef.current = null;
     activeStartRef.current = null;

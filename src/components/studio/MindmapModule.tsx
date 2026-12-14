@@ -1255,16 +1255,18 @@ export function MindmapModule({
               <Network className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
               <span>Interaktive Mindmap · {root.children?.length || 0} Äste</span>
             </div>
-            <a
-              href={externalUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label={externalLabel}
-              className="sm:hidden inline-flex items-center gap-1 px-2.5 min-h-[34px] rounded-lg bg-[#0b2545] text-white text-[11px] font-semibold whitespace-nowrap shrink-0"
-            >
-              <span>NotebookLM</span>
-              <ExternalLink className="w-3 h-3" />
-            </a>
+            {Boolean(externalUrl) && (
+              <a
+                href={externalUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={externalLabel}
+                className="sm:hidden inline-flex items-center gap-1 px-2.5 min-h-[34px] rounded-lg bg-[#0b2545] text-white text-[11px] font-semibold whitespace-nowrap shrink-0"
+              >
+                <span>NotebookLM</span>
+                <ExternalLink className="w-3 h-3" />
+              </a>
+            )}
           </div>
           <h3 className="font-display text-base sm:text-2xl font-bold text-[#0b2545] leading-snug">
             Mindmap: {root.title}
@@ -1275,15 +1277,17 @@ export function MindmapModule({
           </p>
         </div>
 
-        <a
-          href={externalUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="hidden sm:inline-flex items-center justify-center gap-2 px-4 min-h-[44px] rounded-xl bg-[#0b2545] hover:bg-[#133868] text-white text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0"
-        >
-          <span>{externalLabel}</span>
-          <ExternalLink className="w-4 h-4" />
-        </a>
+        {Boolean(externalUrl) && (
+          <a
+            href={externalUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="hidden sm:inline-flex items-center justify-center gap-2 px-4 min-h-[44px] rounded-xl bg-[#0b2545] hover:bg-[#133868] text-white text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0"
+          >
+            <span>{externalLabel}</span>
+            <ExternalLink className="w-4 h-4" />
+          </a>
+        )}
       </div>
 
       {/* Main Embedded Workspace */}

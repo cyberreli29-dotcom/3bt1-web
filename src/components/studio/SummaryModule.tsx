@@ -1,12 +1,23 @@
 import React, { useEffect, useState } from 'react';
 import { BookOpenCheck, Bone, Lightbulb, Maximize2, X } from 'lucide-react';
 import type { SummarySection, SummaryVisualWidget } from '../../types';
+import {
+  FrequencyPeriodLab,
+  HarmonicSineLab,
+  MechanicalWaveLab,
+  OscillationTypesLab,
+  PendulumIntroLab,
+  PhysicsFormulaAndSelfTestWidget,
+  SpringAndThreadPendulumLabs,
+  SpringPendulumLab,
+  ThreadPendulumLab,
+} from './PhysicsOscillationLabs';
 
 interface SummaryModuleProps {
   intro: string;
   sections: SummarySection[];
   sourceNote: string;
-  summaryKind?: 'bone' | 'connective_tissue' | 'vascular';
+  summaryKind?: 'bone' | 'connective_tissue' | 'vascular' | 'physics_oscillations';
   summaryTitle?: string;
   summaryBadge?: string;
   heroImageUrl?: string;
@@ -606,6 +617,33 @@ function ChapterVisualWidget({ widget }: { widget: SummaryVisualWidget }) {
           rows={VASCULAR_TYPE_MATRIX}
         />
       );
+
+    case 'phys_pendulum_intro':
+      return <PendulumIntroLab />;
+
+    case 'phys_freq_calculator':
+      return <FrequencyPeriodLab />;
+
+    case 'phys_types_compare':
+      return <OscillationTypesLab />;
+
+    case 'phys_harmonic_sine_lab':
+      return <HarmonicSineLab />;
+
+    case 'phys_spring_pendulum_lab':
+      return <SpringPendulumLab />;
+
+    case 'phys_thread_pendulum_lab':
+      return <ThreadPendulumLab />;
+
+    case 'phys_spring_thread_labs':
+      return <SpringAndThreadPendulumLabs />;
+
+    case 'phys_wave_lab':
+      return <MechanicalWaveLab />;
+
+    case 'phys_formulas_and_quiz':
+      return <PhysicsFormulaAndSelfTestWidget />;
   }
 }
 

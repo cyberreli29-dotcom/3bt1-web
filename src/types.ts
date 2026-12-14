@@ -71,7 +71,8 @@ export type GameLeaderboardCategoryId =
   | 'all'
   | 'anatomie-knochen-1'
   | 'anatomie-bindegewebe-2'
-  | 'anatomie-gefaesssystem-3';
+  | 'anatomie-gefaesssystem-3'
+  | 'physik-schwingungen-1';
 
 export interface GameLeaderboardEntry extends AvatarConfig {
   id: string;
@@ -209,7 +210,16 @@ export type SummaryVisualWidget =
   | 'ct_tissue_matrix'
   | 'vascular_mechanisms'
   | 'vascular_capillaries'
-  | 'vascular_matrix';
+  | 'vascular_matrix'
+  | 'phys_pendulum_intro'
+  | 'phys_freq_calculator'
+  | 'phys_types_compare'
+  | 'phys_harmonic_sine_lab'
+  | 'phys_spring_pendulum_lab'
+  | 'phys_thread_pendulum_lab'
+  | 'phys_spring_thread_labs'
+  | 'phys_wave_lab'
+  | 'phys_formulas_and_quiz';
 
 export interface SummarySection {
   id: string;
@@ -260,8 +270,11 @@ export interface OpenQuestionKeyword {
   points: number;
 }
 
+export type OpenQuestionSection = 'rechnungen' | 'theorie' | 'beispiele';
+
 export interface OpenQuestion {
   id: string;
+  section?: OpenQuestionSection;
   prompt: string;
   sampleAnswer: string;
   keywords: OpenQuestionKeyword[];
@@ -277,7 +290,10 @@ export type DiagramKind =
   | 'connective_fibers'
   | 'circulation_vasa'
   | 'vessel_layers'
-  | 'capillary_types';
+  | 'capillary_types'
+  | 'oscillation_pendulum'
+  | 'oscillation_sine_curve'
+  | 'oscillation_pendulum_types';
 
 export interface DiagramPin {
   id: string;
@@ -311,6 +327,7 @@ export interface PracticeTestVariant {
   title: string;
   subtitle: string;
   estimatedMinutes: number;
+  mode?: 'standard' | 'open_sections';
   singleChoice: SingleChoiceQuestion[];
   multipleAnswer: MultipleAnswerQuestion[];
   openQuestions: OpenQuestion[];
@@ -331,12 +348,14 @@ export interface PracticeAttemptRecord {
 
 export interface LearningUnitContent {
   unitCode: string;
-  summaryKind?: 'bone' | 'connective_tissue' | 'vascular';
+  summaryKind?: 'bone' | 'connective_tissue' | 'vascular' | 'physics_oscillations';
   summaryTitle?: string;
   summaryBadge?: string;
   heroImageUrl?: string;
   heroImageAlt?: string;
   quickTileSummarySubtitle?: string;
+  hideMedia?: boolean;
+  hideFlashcards?: boolean;
   audioUrl: string;
   audioTitle: string;
   audioDurationLabel: string;

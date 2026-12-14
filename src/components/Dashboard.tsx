@@ -84,7 +84,13 @@ export function Dashboard() {
   const [gameOpenLeaderboard, setGameOpenLeaderboard] = useState(false);
 
   const handleSelectTest = useCallback((test: TestItem, initialStep?: StudioStepId) => {
-    setSelectedTestStep(initialStep || 'media');
+    const hasMedia =
+      !test.unit ||
+      (!test.unit.hideMedia &&
+        (test.unit.slides.length > 0 ||
+          Boolean(test.unit.audioUrl) ||
+          Boolean(test.unit.videoUrl)));
+    setSelectedTestStep(initialStep || (hasMedia ? 'media' : 'summary'));
     setSelectedTest(test);
   }, []);
 
@@ -789,16 +795,14 @@ export function Dashboard() {
       <TestDetailModal
         test={selectedTest}
         initialStep={selectedTestStep}
-        isAdmin={isAdmin}
         onClose={() => setSelectedTest(null)}
-        onLaunchGame={handleLaunchGame}
+        onLaunchGame={(unitId) => handleLaunchGame(unitId)}
       />
 
       <BioFlyGameModal
         open={gameOpen}
         tests={tests}
         initialUnitId={gameInitialUnitId}
-        initialShowLeaderboard={gameOpenLeaderboard}
         onClose={() => {
           setGameOpen(false);
           setGameOpenLeaderboard(false);

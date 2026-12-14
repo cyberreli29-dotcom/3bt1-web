@@ -32,8 +32,6 @@ export const SUBJECT_MAP: Record<SubjectId, SubjectMeta> = SUBJECTS.reduce(
 
 export const GLOW_STYLES: { id: GlowStyleId; label: string }[] = [
   { id: '', label: 'Kein Leuchteffekt' },
-  { id: 'glow-royal-ruby', label: 'Flügel-Wappen (Rubin & Blitz)' },
-  { id: 'glow-cyber-creator', label: 'Cyber-HUD (Ersteller)' },
   { id: 'glow-cyber', label: 'Cyber-Neon (Türkis-Grün)' },
   { id: 'glow-gold', label: 'Phönix-Gold (Gold-Rot)' },
   { id: 'glow-holo', label: 'Galaxie-Holo (Regenbogen)' },
@@ -42,8 +40,6 @@ export const GLOW_STYLES: { id: GlowStyleId; label: string }[] = [
 ];
 
 export const TITLE_PRESETS: { text: string; glow: GlowStyleId }[] = [
-  { text: 'KLASSENSPRECHER', glow: 'glow-royal-ruby' },
-  { text: 'ERSTELLER', glow: 'glow-cyber-creator' },
   { text: 'Bio-Genie', glow: 'glow-plasma' },
   { text: 'Labor-Profi', glow: 'glow-cyber' },
   { text: 'Spenden-König', glow: 'glow-gold' },

@@ -11,7 +11,6 @@ import type { AvatarConfig, PublicProfile } from '../types';
 import { BLUEPRINT_LIMITS, validateUsernameInput } from '../utils/validation';
 import { AvatarCanvas } from './AvatarCanvas';
 import { MascotAvatar } from './MascotAvatar';
-import { PlayerTitleBadge } from './PlayerTitleBadge';
 
 interface ProfileViewProps {
   profile: PublicProfile;
@@ -211,11 +210,10 @@ export function ProfileView({
             {username.trim() || 'Benutzer'}
           </h3>
           {profile.titleText && (
-            <div className="mb-2 flex justify-center">
-              <PlayerTitleBadge
-                text={profile.titleText}
-                glow={profile.titleGlow || 'glow-cyber'}
-              />
+            <div className="mb-2">
+              <span className={`player-title ${profile.titleGlow || 'glow-cyber'}`}>
+                {profile.titleText}
+              </span>
             </div>
           )}
           <div className="text-xs text-slate-500 break-all">

@@ -9,7 +9,6 @@ import type { ChatMessage, PublicProfile } from '../types';
 import { BLUEPRINT_LIMITS, validateChatMessageInput } from '../utils/validation';
 import { AvatarCanvas } from './AvatarCanvas';
 import { MascotAvatar } from './MascotAvatar';
-import { PlayerTitleBadge } from './PlayerTitleBadge';
 import { PublicProfileModal } from './PublicProfileModal';
 
 interface ChatViewProps {
@@ -270,11 +269,13 @@ export function ChatView({
                           </span>
                         )}
                         {msg.authorTitle && (
-                          <PlayerTitleBadge
-                            text={msg.authorTitle}
-                            glow={msg.authorTitleGlow || 'glow-cyber'}
-                            size="sm"
-                          />
+                          <span
+                            className={`player-title text-[10px] py-0.5 px-2 ${
+                              msg.authorTitleGlow || 'glow-cyber'
+                            }`}
+                          >
+                            {msg.authorTitle}
+                          </span>
                         )}
                       </div>
 

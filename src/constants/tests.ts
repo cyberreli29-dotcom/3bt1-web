@@ -2,6 +2,7 @@ import type { TestItem } from '../types';
 import { BONE_LEARNING_UNIT } from './boneUnitData';
 import { BINDEGEWEBE_LEARNING_UNIT } from './connectiveTissueUnitData';
 import { VASCULAR_LEARNING_UNIT } from './vascularUnitData';
+import { PHYSICS_OSCILLATION_LEARNING_UNIT } from './physicsOscillationUnitData';
 
 /**
  * Kuratierte Klassen-Tests & Lerneinheiten für 3BT1.
@@ -45,5 +46,18 @@ export const CURATED_TESTS: TestItem[] = [
     visibility: 'class',
     authorUid: 'curated',
     unit: VASCULAR_LEARNING_UNIT,
+  },
+  {
+    id: 'physik-schwingungen-1',
+    title: 'Mechanische Schwingungen & Wellen',
+    subject: 'physik',
+    date: 'Lerneinheit 1',
+    desc: 'Interaktive Lernzusammenfassung mit 8 Physik-Experimenten, Mindmap sowie reine Freitext-Probetests in drei Sektionen (Rechnungen, Theoriefragen & Beispiele).',
+    summary: PHYSICS_OSCILLATION_LEARNING_UNIT.summaryIntro,
+    tasks: 'Offene Probetests mit drei eigenen Sektionen (1. Rechnungen, 2. Theoriefragen, 3. Beispiele) + Musterlösungen & Notenauswertung im Lernstudio öffnen.',
+    mindmap: 'Interaktive Mindmap zu mechanischen Schwingungen & Wellen im Lernstudio öffnen.',
+    visibility: 'class',
+    authorUid: 'curated',
+    unit: PHYSICS_OSCILLATION_LEARNING_UNIT,
   },
 ];

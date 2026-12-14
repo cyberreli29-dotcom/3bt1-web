@@ -12,6 +12,7 @@ export const GAME_UNIT_LABELS: Record<string, string> = {
   'anatomie-knochen-1': 'Anatomie · Knochen',
   'anatomie-bindegewebe-2': 'Anatomie · Bindegewebe',
   'anatomie-gefaesssystem-3': 'Anatomie · Gefäßsystem',
+  'physik-schwingungen-1': 'Physik · Schwingungen',
 };
 
 /**
@@ -1736,6 +1737,207 @@ export const BIO_FLY_QUESTION_BANK: Record<string, readonly CuratedGameQuestionS
       correctIndex: 0,
       explanation:
         'Nur dickwandige große Arterien und Venen überschreiten die maximale Diffusionsstrecke; einschichtige Kapillaren benötigen keine eigene Wanddurchblutung.',
+    },
+  ],
+  'physik-schwingungen-1': [
+    {
+      id: 'bf-phys-01',
+      prompt: 'Wodurch ist eine mechanische Schwingung physikalisch definiert?',
+      options: [
+        'Als periodische Hin- und Herbewegung eines Körpers um seine stabile Ruhelage',
+        'Als gleichförmige Bewegung entlang einer offenen Geraden ohne Umkehr',
+        'Als einmalige Beschleunigung ohne rückstellende Kraft',
+        'Als reiner Materietransport ohne Energieänderung',
+      ],
+      correctIndex: 0,
+      explanation:
+        'Eine mechanische Schwingung wiederholt sich regelmäßig um eine stabile Gleichgewichtslage (Ruhelage).',
+    },
+    {
+      id: 'bf-phys-02',
+      prompt: 'Welche Aussage gilt exakt am Umkehrpunkt einer ungedämpften harmonischen Schwingung (s = ±ŝ)?',
+      options: [
+        'Geschwindigkeit v = 0 und Betrag der Beschleunigung |a| maximal',
+        'Geschwindigkeit |v| maximal und Beschleunigung a = 0',
+        'Sowohl Geschwindigkeit v als auch Rückstellkraft F_R sind null',
+        'Kinetische Energie ist maximal und Spannenergie ist null',
+      ],
+      correctIndex: 0,
+      explanation:
+        'Im Umkehrpunkt bleibt der Körper kurz stehen (v = 0), während die Rückstellkraft zur Ruhelage am größten ist.',
+    },
+    {
+      id: 'bf-phys-03',
+      prompt: 'Welche Werte haben Geschwindigkeit und Beschleunigung beim Durchgang durch die Ruhelage (s = 0)?',
+      options: [
+        'Betrag der Geschwindigkeit |v| maximal und Beschleunigung a = 0',
+        'Geschwindigkeit v = 0 und Beschleunigung a maximal',
+        'Geschwindigkeit v = 0 und Rückstellkraft F_R maximal',
+        'Auslenkung s = ŝ und Beschleunigung a = 0',
+      ],
+      correctIndex: 0,
+      explanation:
+        'Bei s = 0 wirkt keine Rückstellkraft (F_R = 0 ⇒ a = 0) und die gesamte Energie liegt als Bewegungsenergie vor.',
+    },
+    {
+      id: 'bf-phys-04',
+      prompt: 'Ein Kolibri schlägt mit seinen Flügeln 40-mal pro Sekunde. Wie groß ist die Periodendauer T eines Flügelschlags?',
+      options: ['T = 0,025 s (25 ms)', 'T = 0,25 s', 'T = 40 s', 'T = 0,40 s'],
+      correctIndex: 0,
+      explanation:
+        'Aus T = 1 / f folgt T = 1 / 40 Hz = 0,025 s = 25 ms.',
+    },
+    {
+      id: 'bf-phys-05',
+      prompt: 'Welche Frequenz f gehört zu einer Periodendauer von T = 0,20 s?',
+      options: ['f = 5,0 Hz', 'f = 0,20 Hz', 'f = 2,0 Hz', 'f = 50 Hz'],
+      correctIndex: 0,
+      explanation:
+        'Die Frequenz ist der Kehrwert der Periodendauer: f = 1 / 0,20 s = 5,0 Hz.',
+    },
+    {
+      id: 'bf-phys-06',
+      prompt: 'Welche Gleichung verknüpft Kreisfrequenz ω und Frequenz f korrekt?',
+      options: ['ω = 2π · f = 2π / T', 'ω = f / (2π)', 'ω = 2π · T', 'ω = f² · π'],
+      correctIndex: 0,
+      explanation:
+        'Eine volle Schwingung entspricht 2π rad, daher beträgt die Winkelgeschwindigkeit im Zeigermodell ω = 2π · f.',
+    },
+    {
+      id: 'bf-phys-07',
+      prompt: 'Wann droht bei einer erzwungenen Schwingung das Phänomen der Resonanz?',
+      options: [
+        'Wenn die Erregerfrequenz mit der Eigenfrequenz des Systems übereinstimmt (f_Erreger ≈ f_0)',
+        'Wenn gar keine periodische Anregung von außen wirkt',
+        'Wenn die Dämpfung unendlich groß gemacht wird',
+        'Wenn die Amplitude einer freien Schwingung auf null abgeklungen ist',
+      ],
+      correctIndex: 0,
+      explanation:
+        'Bei f_Erreger ≈ f_0 wird in jedem Takt Energie phasengleich zugeführt, sodass die Amplitude stark anwächst.',
+    },
+    {
+      id: 'bf-phys-08',
+      prompt: 'Welche Kraft sorgt beim Federpendel für die harmonische Rückstellung?',
+      options: [
+        'Die lineare Federkraft nach Hooke: F_R = −D · s',
+        'Die konstante Luftreibungskraft F_L = const.',
+        'Ausschließlich die Auftriebskraft der Luft',
+        'Die Zentrifugalkraft entlang einer Geraden',
+      ],
+      correctIndex: 0,
+      explanation:
+        'Beim Hookeschen Gesetz ist die Rückstellkraft proportional zur Auslenkung s und ihr stets entgegengerichtet.',
+    },
+    {
+      id: 'bf-phys-09',
+      prompt: 'Eine Masse von m = 0,50 kg hängt an einer Feder mit D = 50 N/m. Wie groß ist die Periodendauer T?',
+      options: ['T ≈ 0,63 s (0,2π s)', 'T ≈ 6,28 s', 'T ≈ 0,10 s', 'T ≈ 1,98 s'],
+      correctIndex: 0,
+      explanation:
+        'T = 2π · √(m / D) = 2π · √(0,50 / 50) = 2π · √(0,01) = 2π · 0,1 ≈ 0,63 s.',
+    },
+    {
+      id: 'bf-phys-10',
+      prompt: 'Wie verändert sich die Periodendauer T eines Federpendels, wenn man die Masse m vervierfacht (4·m)?',
+      options: [
+        'Sie verdoppelt sich (2·T)',
+        'Sie vervierfacht sich (4·T)',
+        'Sie halbiert sich (T/2)',
+        'Sie bleibt völlig unverändert',
+      ],
+      correctIndex: 0,
+      explanation:
+        'Weil m unter der Wurzel steht (T ∝ √m), führt eine Vervierfachung der Masse zum Faktor √4 = 2.',
+    },
+    {
+      id: 'bf-phys-11',
+      prompt: 'Warum kürzt sich die Pendelmasse m aus der Periodenformel des Fadenpendels T = 2π·√(l/g) heraus?',
+      options: [
+        'Weil schwere Masse und träge Masse gleich groß sind (m·a = −m·g·sin θ)',
+        'Weil ein Fadenpendel im Vakuum keine Gravitation erfährt',
+        'Weil der Faden das Gewicht vollständig aufhebt',
+        'Weil die Fallbeschleunigung g direkt proportional zu m ist',
+      ],
+      correctIndex: 0,
+      explanation:
+        'Sowohl Rückstellkraft als auch Trägheitswiderstand wachsen proportional zu m, sodass m auf beiden Seiten wegfällt.',
+    },
+    {
+      id: 'bf-phys-12',
+      prompt: 'Wie lang muss ein Sekundenpendel (Halbschwingung 1 s ⇒ Periodendauer T = 2,0 s) auf der Erde (g = 9,81 m/s²) ungefähr sein?',
+      options: ['l ≈ 0,99 m (rund 1 m)', 'l ≈ 0,25 m', 'l ≈ 3,97 m', 'l ≈ 9,81 m'],
+      correctIndex: 0,
+      explanation:
+        'Aus l = g · (T / 2π)² = 9,81 · (2,0 / 6,283)² ≈ 0,994 m ≈ 1 m.',
+    },
+    {
+      id: 'bf-phys-13',
+      prompt: 'Was passiert mit der Periodendauer T eines Fadenpendels, wenn man es auf den Mond (g ≈ 1,62 m/s²) bringt?',
+      options: [
+        'Sie wird deutlich größer (das Pendel schwingt langsamer)',
+        'Sie wird deutlich kleiner (das Pendel schwingt schneller)',
+        'Sie bleibt exakt so groß wie auf der Erde',
+        'Das Pendel schwingt wegen fehlender Luft gar nicht',
+      ],
+      correctIndex: 0,
+      explanation:
+        'In T = 2π·√(l/g) steht g im Nenner: Kleineres g bedeutet schwächere Rückstellung und somit eine längere Periodendauer.',
+    },
+    {
+      id: 'bf-phys-14',
+      prompt: 'Wie berechnet man die maximale Geschwindigkeit v_max einer harmonischen Schwingung?',
+      options: ['v_max = ω · ŝ = 2π · f · ŝ', 'v_max = ω² · ŝ', 'v_max = ŝ / T', 'v_max = m · g · ŝ'],
+      correctIndex: 0,
+      explanation:
+        'Aus v(t) = ω · ŝ · cos(ωt) folgt für |cos(ωt)| = 1 der Maximalwert v_max = ω · ŝ.',
+    },
+    {
+      id: 'bf-phys-15',
+      prompt: 'Was breitet sich bei einer mechanischen Welle räumlich aus, und was bleibt lokal am Ort?',
+      options: [
+        'Energie und Schwingungszustand wandern weiter; die Materieteilchen schwingen nur lokal',
+        'Die Materieteilchen wandern dauerhaft mit Wellengeschwindigkeit mit',
+        'Weder Energie noch Schwingungszustand bewegen sich räumlich fort',
+        'Nur statische Reibung wandert ohne Teilchenbewegung',
+      ],
+      correctIndex: 0,
+      explanation:
+        'Eine mechanische Welle transportiert Energie durch Kopplung benachbarter Oszillatoren ohne dauerhaften Materietransport.',
+    },
+    {
+      id: 'bf-phys-16',
+      prompt: 'Eine Seilwelle hat die Frequenz f = 4,0 Hz und die Wellenlänge λ = 1,5 m. Wie schnell läuft sie?',
+      options: ['c = 6,0 m/s', 'c = 2,67 m/s', 'c = 0,38 m/s', 'c = 12,0 m/s'],
+      correctIndex: 0,
+      explanation:
+        'Die Wellengleichung lautet c = λ · f = 1,5 m · 4,0 Hz = 6,0 m/s.',
+    },
+    {
+      id: 'bf-phys-17',
+      prompt: 'Wodurch unterscheiden sich Transversal- und Longitudinalwelle?',
+      options: [
+        'Transversal: Schwingung quer zur Ausbreitung; Longitudinal: Schwingung parallel zur Ausbreitung',
+        'Transversalwellen transportieren Materie; Longitudinalwellen nicht',
+        'Longitudinalwellen entstehen nur im Vakuum; Transversalwellen nur in Luft',
+        'Transversalwellen haben keine Wellenlänge λ',
+      ],
+      correctIndex: 0,
+      explanation:
+        'Querwellen (z. B. Seilwelle) schwingen senkrecht zur Laufrichtung; Längswellen (z. B. Schall in Luft) schwingen in Ausbreitungsrichtung.',
+    },
+    {
+      id: 'bf-phys-18',
+      prompt: 'Welches reale Phänomen beweist die Gefahr ungedämpfter Resonanz bei Bauwerken?',
+      options: [
+        'Das Aufschaukeln der Tacoma-Narrows-Brücke oder Gleichschritt von Marschkolonnen auf Brücken',
+        'Das langsame Auslaufen eines Pendels durch Luftreibung',
+        'Die Längenausdehnung einer Feder durch Erwärmung',
+        'Das Abprallen eines Balls am Boden',
+      ],
+      correctIndex: 0,
+      explanation:
+        'Stimmen äußere periodische Kräfte (Windwirbel oder Marschtakt) mit einer Eigenfrequenz der Brücke überein, droht Resonanzkatastrophe.',
     },
   ],
 };

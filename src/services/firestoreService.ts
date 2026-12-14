@@ -27,8 +27,6 @@ import type {
   AvatarConfig,
   ChatMessage,
   DonationItem,
-  GameLeaderboardCategoryId,
-  GameLeaderboardEntry,
   GlowStyleId,
   ModerationStatus,
   PublicProfile,
@@ -38,15 +36,9 @@ import type {
   UserSanctionInfo,
 } from '../types';
 import {
-  buildLeaderboardEntryDocId,
-  GAME_LEADERBOARD_CATEGORIES,
-  sortLeaderboardEntries,
-} from '../game/gameLeaderboard';
-import {
   readLocalProgressSnapshot,
   mergeProgressSnapshots,
 } from '../utils/progressSync';
-import { normalizeTitleGlow } from '../utils/playerTitle';
 import {
   BLUEPRINT_LIMITS,
   deriveDefaultUsername,
@@ -263,43 +255,20 @@ export async function updateOwnProfile(
     isAdmin &&
     avatar.avatarMode === 'portrait' &&
     avatar.avatarPortraitId === ADMIN_PORTRAIT_ID;
-  const normalizedAvatar = {
-    avatarMode: (useAdminPortrait ? 'portrait' : 'custom') as 'portrait' | 'custom',
-    avatarOutfit: avatar.avatarOutfit.slice(0, 32),
-    avatarHair: avatar.avatarHair.slice(0, 32),
-    avatarEyes: avatar.avatarEyes.slice(0, 32),
-    avatarMouth: avatar.avatarMouth.slice(0, 32),
-    avatarPortraitId: useAdminPortrait ? ADMIN_PORTRAIT_ID : 'portrait_smile',
-  };
   const path = `publicProfiles/${uid}`;
   try {
     await updateDoc(doc(db, 'publicProfiles', uid), {
       username: cleanName,
-      ...normalizedAvatar,
+      avatarMode: useAdminPortrait ? 'portrait' : 'custom',
+      avatarOutfit: avatar.avatarOutfit.slice(0, 32),
+      avatarHair: avatar.avatarHair.slice(0, 32),
+      avatarEyes: avatar.avatarEyes.slice(0, 32),
+      avatarMouth: avatar.avatarMouth.slice(0, 32),
+      avatarPortraitId: useAdminPortrait ? ADMIN_PORTRAIT_ID : 'portrait_smile',
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
-  }
-
-  // Best-effort refresh on existing leaderboard entries for this user
-  try {
-    await Promise.all(
-      GAME_LEADERBOARD_CATEGORIES.map(async (cat) => {
-        const entryId = buildLeaderboardEntryDocId(uid, cat);
-        const ref = doc(db, 'gameLeaderboard', entryId);
-        const snap = await getDoc(ref);
-        if (!snap.exists()) return;
-        await updateDoc(ref, {
-          username: cleanName,
-          isAdmin: Boolean(isAdmin),
-          ...normalizedAvatar,
-          updatedAt: serverTimestamp(),
-        });
-      })
-    );
-  } catch {
-    // non-fatal if leaderboard rules are not yet deployed
   }
 }
 
@@ -593,7 +562,7 @@ export async function adminUpdateUserProfile(
 ): Promise<void> {
   const cleanName = username.trim().slice(0, BLUEPRINT_LIMITS.USERNAME_MAX);
   const cleanTitle = titleText.trim().slice(0, BLUEPRINT_LIMITS.TITLE_TEXT_MAX);
-  const finalGlow: GlowStyleId = normalizeTitleGlow(titleGlow, cleanTitle);
+  const finalGlow: GlowStyleId = cleanTitle ? titleGlow || 'glow-cyber' : '';
 
   const path = `publicProfiles/${targetUid}`;
   try {
@@ -766,122 +735,5 @@ export async function deleteClassChatMessage(messageId: string): Promise<void> {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
-
-export async function fetchGameLeaderboard(
-  categoryId: GameLeaderboardCategoryId
-): Promise<GameLeaderboardEntry[]> {
-  const path = 'gameLeaderboard';
-  try {
-    const q = query(
-      collection(db, path),
-      where('categoryId', '==', categoryId),
-      limit(100)
-    );
-    const snap = await getDocs(q);
-    const rawEntries: GameLeaderboardEntry[] = snap.docs.map((d) => {
-      const data = d.data() as Omit<GameLeaderboardEntry, 'id' | 'updatedAtMs'>;
-      return {
-        id: d.id,
-        ...data,
-        updatedAtMs: getMillis(data.updatedAt) || getMillis(data.createdAt),
-      };
-    });
-    return sortLeaderboardEntries(rawEntries);
-  } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, path);
-  }
-}
-
-export async function upsertGameLeaderboardEntry(input: {
-  profile: PublicProfile;
-  isAdmin: boolean;
-  categoryId: GameLeaderboardCategoryId;
-  bestScore: number;
-}): Promise<void> {
-  const safeScore = Math.max(
-    0,
-    Math.min(1_000_000, Math.floor(Number(input.bestScore) || 0))
-  );
-  if (safeScore < 1) return;
-
-  const entryId = buildLeaderboardEntryDocId(input.profile.uid, input.categoryId);
-  const path = `gameLeaderboard/${entryId}`;
-  const docRef = doc(db, 'gameLeaderboard', entryId);
-
-  const cleanName = (input.profile.username.trim() || 'Schüler').slice(
-    0,
-    BLUEPRINT_LIMITS.USERNAME_MAX
-  );
-  const cleanTitle = (input.profile.titleText || '').slice(
-    0,
-    BLUEPRINT_LIMITS.TITLE_TEXT_MAX
-  );
-  const cleanGlow: GlowStyleId = cleanTitle ? input.profile.titleGlow || '' : '';
-  const useAdminPortrait =
-    Boolean(input.isAdmin) &&
-    input.profile.avatarMode === 'portrait' &&
-    input.profile.avatarPortraitId === ADMIN_PORTRAIT_ID;
-  const avatarPayload = {
-    avatarMode: (useAdminPortrait ? 'portrait' : 'custom') as 'portrait' | 'custom',
-    avatarOutfit: (input.profile.avatarOutfit || DEFAULT_AVATAR.avatarOutfit).slice(0, 32),
-    avatarHair: (input.profile.avatarHair || DEFAULT_AVATAR.avatarHair).slice(0, 32),
-    avatarEyes: (input.profile.avatarEyes || DEFAULT_AVATAR.avatarEyes).slice(0, 32),
-    avatarMouth: (input.profile.avatarMouth || DEFAULT_AVATAR.avatarMouth).slice(0, 32),
-    avatarPortraitId: useAdminPortrait ? ADMIN_PORTRAIT_ID : 'portrait_smile',
-  };
-
-  try {
-    const existingSnap = await getDoc(docRef);
-    if (existingSnap.exists()) {
-      const existingData = existingSnap.data() as Partial<GameLeaderboardEntry>;
-      const existingBest =
-        typeof existingData.bestScore === 'number'
-          ? Math.max(0, Math.floor(existingData.bestScore))
-          : 0;
-      const nextBest = Math.max(existingBest, safeScore);
-      const displayUnchanged =
-        nextBest === existingBest &&
-        existingData.username === cleanName &&
-        existingData.titleText === cleanTitle &&
-        existingData.titleGlow === cleanGlow &&
-        existingData.isAdmin === Boolean(input.isAdmin) &&
-        existingData.avatarMode === avatarPayload.avatarMode &&
-        existingData.avatarOutfit === avatarPayload.avatarOutfit &&
-        existingData.avatarHair === avatarPayload.avatarHair &&
-        existingData.avatarEyes === avatarPayload.avatarEyes &&
-        existingData.avatarMouth === avatarPayload.avatarMouth &&
-        existingData.avatarPortraitId === avatarPayload.avatarPortraitId;
-
-      if (displayUnchanged) return;
-
-      await updateDoc(docRef, {
-        bestScore: nextBest,
-        username: cleanName,
-        titleText: cleanTitle,
-        titleGlow: cleanGlow,
-        isAdmin: Boolean(input.isAdmin),
-        ...avatarPayload,
-        updatedAt: serverTimestamp(),
-      });
-      return;
-    }
-
-    await setDoc(docRef, {
-      uid: input.profile.uid,
-      categoryId: input.categoryId,
-      bestScore: safeScore,
-      username: cleanName,
-      titleText: cleanTitle,
-      titleGlow: cleanGlow,
-      isAdmin: Boolean(input.isAdmin),
-      ...avatarPayload,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, path);
-  }
-}
-
 
 

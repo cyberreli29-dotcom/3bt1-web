@@ -25,12 +25,59 @@ interface TestsViewProps {
 
 const DEFAULT_ANATOMY_HERO_IMAGE = '/src/assets/images/anatomy_bone_hero_1797007995497.jpg';
 
+function hasMediaContent(unit: NonNullable<TestItem['unit']>): boolean {
+  return unit.slides.length > 0 || Boolean(unit.audioUrl) || Boolean(unit.videoUrl);
+}
+
 function buildQuickTiles(unit: NonNullable<TestItem['unit']>): {
   step: StudioStepId;
   title: string;
   subtitle: string;
   icon: React.ComponentType<{ className?: string }>;
 }[] {
+  if (!hasMediaContent(unit) || unit.hideMedia) {
+    const isOpenSections = unit.practiceTests.some(
+      (v) => v.mode === 'open_sections'
+    );
+    const isThreeColumn = unit.hideFlashcards || unit.flashcardDecks.length === 0;
+    const tiles: {
+      step: StudioStepId;
+      title: string;
+      subtitle: string;
+      icon: React.ComponentType<{ className?: string }>;
+    }[] = [
+      {
+        step: 'summary',
+        title: isThreeColumn ? 'Lernzettel' : 'Lernzettel & Labore',
+        subtitle: unit.quickTileSummarySubtitle || '8 Kapitel · Interaktive Labore',
+        icon: BookOpen,
+      },
+      {
+        step: 'mindmap',
+        title: isThreeColumn ? 'Mindmap' : 'Interaktive Mindmap',
+        subtitle: 'Alle Themenäste vernetzt',
+        icon: Network,
+      },
+    ];
+    if (!unit.hideFlashcards && unit.flashcardDecks.length > 0) {
+      tiles.push({
+        step: 'flashcards',
+        title: '3-Level Karten',
+        subtitle: 'Grün · Orange · Rot',
+        icon: Layers,
+      });
+    }
+    tiles.push({
+      step: 'practice',
+      title: isThreeColumn ? 'Probetests' : 'Probetests & Note',
+      subtitle: isOpenSections
+        ? 'Rechnungen · Theorie · Beispiele'
+        : 'Rechnungen, Theorie & Diagramme',
+      icon: ClipboardCheck,
+    });
+    return tiles;
+  }
+
   return [
     {
       step: 'media',
@@ -146,7 +193,7 @@ export function TestsView({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 lg:max-w-[56%] lg:justify-end">
             {playableUnits.map((u) => (
               <button
                 key={`game-unit-${u.id}`}
@@ -162,6 +209,8 @@ export function TestsView({
                     ? 'Bindegewebe spielen'
                     : u.id === 'anatomie-gefaesssystem-3'
                     ? 'Gefäßsystem spielen'
+                    : u.id === 'physik-schwingungen-1'
+                    ? 'Physik spielen'
                     : u.title}
                 </span>
               </button>
@@ -251,6 +300,16 @@ export function TestsView({
             /* Visual Showcase Layout for full interactive Learning Units (like Anatomie) */
             if (test.unit) {
               const quickTiles = buildQuickTiles(test.unit);
+              const unitHasMedia = hasMediaContent(test.unit);
+              const defaultOpenStep: StudioStepId = unitHasMedia ? 'media' : 'summary';
+              const labCount = test.unit.summarySections.filter((s) =>
+                Boolean(s.visualWidget)
+              ).length;
+              const metaSummaryCounts = unitHasMedia
+                ? `${test.unit.slides.length} Folien · 3 Karten-Level · ${test.unit.practiceTests.length} Probetests`
+                : `${test.unit.summarySections.length} Kapitel · ${
+                    labCount > 0 ? `${labCount} Labore` : '3 Karten-Level'
+                  } · ${test.unit.practiceTests.length} Probetests`;
               const heroFailed = Boolean(heroImgFailedById[test.id]);
               const heroSrc = test.unit.heroImageUrl || DEFAULT_ANATOMY_HERO_IMAGE;
               const heroAlt =
@@ -265,7 +324,7 @@ export function TestsView({
                   {/* Mobile: Clean Full-Image Card without quick-jump buttons */}
                   <button
                     type="button"
-                    onClick={() => onSelectTest(test, 'media')}
+                    onClick={() => onSelectTest(test, defaultOpenStep)}
                     aria-label={`${test.title} öffnen`}
                     className="md:hidden relative block w-full aspect-[16/10] bg-[#f1f5f9] overflow-hidden group cursor-pointer text-left focus:outline-none focus-visible:ring-4 focus-visible:ring-[#0d9488]/40"
                   >
@@ -299,8 +358,7 @@ export function TestsView({
                           {test.title}
                         </h3>
                         <p className="font-mono text-[11px] text-white/85 tabular-nums mt-0.5">
-                          {test.unit.slides.length} Folien · 3 Karten-Level ·{' '}
-                          {test.unit.practiceTests.length} Probetests
+                          {metaSummaryCounts}
                         </p>
                       </div>
                       <span className="w-9 h-9 rounded-xl bg-white/15 backdrop-blur-xs border border-white/25 flex items-center justify-center shrink-0">
@@ -311,10 +369,10 @@ export function TestsView({
 
                   {/* Tablet / Desktop: Full Visual Showcase + Quick-Jump Deck */}
                   <div className="hidden md:grid grid-cols-1 lg:grid-cols-12 items-stretch">
-                    {/* Visual Anatomical Illustration Stage */}
+                    {/* Visual Illustration Stage */}
                     <button
                       type="button"
-                      onClick={() => onSelectTest(test, 'media')}
+                      onClick={() => onSelectTest(test, defaultOpenStep)}
                       aria-label={`${test.title} öffnen`}
                       className="lg:col-span-5 relative min-h-[220px] sm:min-h-[280px] lg:min-h-full bg-[#f1f5f9] overflow-hidden group cursor-pointer text-left"
                     >
@@ -347,8 +405,7 @@ export function TestsView({
                           <span className="tabular-nums">{test.date}</span>
                         </div>
                         <div className="font-mono text-xs text-white/90 tabular-nums mt-0.5">
-                          {test.unit.slides.length} Folien · 3 Karten-Level ·{' '}
-                          {test.unit.practiceTests.length} Probetests
+                          {metaSummaryCounts}
                         </div>
                       </div>
                     </button>
@@ -369,12 +426,19 @@ export function TestsView({
                         </h3>
 
                         <p className="text-sm text-slate-600 leading-relaxed mt-2 max-w-2xl">
-                          Wähle direkt einen Lernbereich oder starte Schritt für Schritt
-                          mit Audio, PowerPoint-Folien und Probetest.
+                          {unitHasMedia
+                            ? 'Wähle direkt einen Lernbereich oder starte Schritt für Schritt mit Audio, PowerPoint-Folien und Probetest.'
+                            : test.unit.hideFlashcards
+                            ? 'Lerne mit der interaktiven Lernzusammenfassung und Mindmap — und trainiere anschließend im offenen Probetest mit Rechnungen, Theorie und Beispielen.'
+                            : 'Wähle direkt einen Lernbereich oder starte Schritt für Schritt mit der interaktiven Lernzusammenfassung, Laboren und Probetests.'}
                         </p>
 
-                        {/* 4 Visual Interactive Quick-Jump Tiles */}
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3 mt-5">
+                        {/* Visual Interactive Quick-Jump Tiles */}
+                        <div
+                          className={`grid grid-cols-1 ${
+                            quickTiles.length === 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'
+                          } gap-2.5 sm:gap-3 mt-5`}
+                        >
                           {quickTiles.map((tile) => {
                             const Icon = tile.icon;
                             return (
@@ -428,7 +492,7 @@ export function TestsView({
 
                         <button
                           type="button"
-                          onClick={() => onSelectTest(test, 'media')}
+                          onClick={() => onSelectTest(test, defaultOpenStep)}
                           className="inline-flex items-center justify-center gap-2 min-h-[48px] px-6 rounded-xl bg-[#0b2545] hover:bg-[#133868] text-white text-sm font-semibold cursor-pointer transition-colors whitespace-nowrap"
                         >
                           <span>Lernstudio öffnen</span>
