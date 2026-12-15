@@ -570,6 +570,130 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "StudentNote": {
+      "title": "StudentNote",
+      "description": "Student Mitschrift notebook metadata belonging to a verified user and a school subject, readable by the owner or Admins.",
+      "type": "object",
+      "properties": {
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "subject": {
+          "type": "string",
+          "enum": [
+            "anatomie",
+            "biologie",
+            "org_chemie",
+            "ana_chemie",
+            "italienisch",
+            "deutsch",
+            "geschichte",
+            "englisch",
+            "mathematik",
+            "physik",
+            "religion"
+          ]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "pageCount": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerUid",
+        "ownerName",
+        "subject",
+        "title",
+        "pageCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StudentNotePage": {
+      "title": "StudentNotePage",
+      "description": "Individual writable page of a student Mitschrift containing paper template, optional compressed background/PPTX slide image, strokes, text boxes, and image layers.",
+      "type": "object",
+      "properties": {
+        "pageNumber": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 40
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "template": {
+          "type": "string",
+          "enum": ["lined", "grid", "dotted", "blank"]
+        },
+        "aspectRatio": {
+          "type": "number",
+          "minimum": 0.4,
+          "maximum": 3.0
+        },
+        "backgroundDataUrl": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 260000
+        },
+        "strokes": {
+          "type": "array",
+          "description": "Bounded list (max 450) of pen, marker, or shape strokes."
+        },
+        "textBoxes": {
+          "type": "array",
+          "description": "Bounded list (max 60) of text notes placed on the page."
+        },
+        "images": {
+          "type": "array",
+          "description": "Bounded list (max 6) of compressed image overlays placed on the page."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "pageNumber",
+        "title",
+        "template",
+        "aspectRatio",
+        "backgroundDataUrl",
+        "strokes",
+        "textBoxes",
+        "images",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -604,6 +728,14 @@
     "/gameLeaderboard/{entryId}": {
       "schema": { "$ref": "#/entities/GameLeaderboardEntry" },
       "description": "Per-category Bio-Flug high-score records for verified signed-in class members."
+    },
+    "/studentNotes/{noteId}": {
+      "schema": { "$ref": "#/entities/StudentNote" },
+      "description": "Student handwritten & imported Mitschriften organized per subject, readable by owner and Admins."
+    },
+    "/studentNotes/{noteId}/pages/{pageId}": {
+      "schema": { "$ref": "#/entities/StudentNotePage" },
+      "description": "Multi-page annotations, PPTX slide backgrounds, images, and strokes belonging to a StudentNote."
     }
   }
 }

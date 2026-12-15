@@ -30,13 +30,16 @@ import type {
   GameLeaderboardCategoryId,
   GameLeaderboardEntry,
   GlowStyleId,
+  MitschriftPage,
   ModerationStatus,
   PublicProfile,
+  StudentNoteDoc,
   SubjectId,
   TestItem,
   UserPrivate,
   UserSanctionInfo,
 } from '../types';
+import { clampNoteTitle, clampPagesForStorage } from '../utils/mitschriftStore';
 import {
   buildLeaderboardEntryDocId,
   sortLeaderboardEntries,
@@ -856,3 +859,175 @@ export async function upsertGameLeaderboardEntry(input: {
     handleFirestoreError(error, OperationType.WRITE, path);
   }
 }
+
+export async function fetchOwnStudentNotes(uid: string): Promise<StudentNoteDoc[]> {
+  const path = 'studentNotes';
+  try {
+    const q = query(
+      collection(db, path),
+      where('ownerUid', '==', uid),
+      limit(80)
+    );
+    const snap = await getDocs(q);
+    const items: StudentNoteDoc[] = snap.docs.map((d) => {
+      const data = d.data() as Omit<StudentNoteDoc, 'id' | 'updatedAtMs'>;
+      return {
+        id: d.id,
+        ...data,
+        updatedAtMs: getMillis(data.updatedAt) || getMillis(data.createdAt),
+      };
+    });
+    items.sort((a, b) => (b.updatedAtMs || 0) - (a.updatedAtMs || 0));
+    return items;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function fetchAllStudentNotesForAdmin(): Promise<StudentNoteDoc[]> {
+  const path = 'studentNotes';
+  try {
+    const q = query(collection(db, path), limit(200));
+    const snap = await getDocs(q);
+    const items: StudentNoteDoc[] = snap.docs.map((d) => {
+      const data = d.data() as Omit<StudentNoteDoc, 'id' | 'updatedAtMs'>;
+      return {
+        id: d.id,
+        ...data,
+        updatedAtMs: getMillis(data.updatedAt) || getMillis(data.createdAt),
+      };
+    });
+    items.sort((a, b) => (b.updatedAtMs || 0) - (a.updatedAtMs || 0));
+    return items;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function fetchStudentNotePages(noteId: string): Promise<MitschriftPage[]> {
+  const path = `studentNotes/${noteId}/pages`;
+  try {
+    const q = query(collection(db, path), limit(BLUEPRINT_LIMITS.NOTE_PAGES_MAX));
+    const snap = await getDocs(q);
+    const pages: MitschriftPage[] = snap.docs.map((d) => {
+      const data = d.data() as Partial<MitschriftPage> & { backgroundDataUrl?: string };
+      return {
+        pageNumber: Number(data.pageNumber) || 1,
+        title: String(data.title || 'Seite 1'),
+        template: data.template || 'lined',
+        aspectRatio: Number(data.aspectRatio) || 1.414,
+        backgroundDataUrl:
+          typeof data.backgroundDataUrl === 'string' && data.backgroundDataUrl.length > 0
+            ? data.backgroundDataUrl
+            : null,
+        strokes: Array.isArray(data.strokes) ? data.strokes : [],
+        textBoxes: Array.isArray(data.textBoxes) ? data.textBoxes : [],
+        images: Array.isArray(data.images) ? data.images : [],
+      };
+    });
+    pages.sort((a, b) => a.pageNumber - b.pageNumber);
+    return pages;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function saveStudentNoteWithPages(input: {
+  noteId: string;
+  ownerUid: string;
+  ownerName: string;
+  subject: SubjectId;
+  title: string;
+  pages: MitschriftPage[];
+}): Promise<StudentNoteDoc> {
+  const notePath = `studentNotes/${input.noteId}`;
+  const noteRef = doc(db, 'studentNotes', input.noteId);
+  const clampedPages = clampPagesForStorage(input.pages);
+  const pageCount = Math.max(1, clampedPages.length);
+  const cleanTitle = clampNoteTitle(input.title, 'Mitschrift');
+  const cleanOwnerName = (input.ownerName.trim() || 'Schüler').slice(0, 32);
+
+  try {
+    const existingSnap = await getDoc(noteRef);
+    if (existingSnap.exists()) {
+      await updateDoc(noteRef, {
+        title: cleanTitle,
+        ownerName: cleanOwnerName,
+        pageCount,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(noteRef, {
+        ownerUid: input.ownerUid,
+        ownerName: cleanOwnerName,
+        subject: input.subject,
+        title: cleanTitle,
+        pageCount,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    // Read existing page docs so removed pages are cleaned up properly
+    const existingPagesSnap = await getDocs(
+      query(collection(db, `${notePath}/pages`), limit(BLUEPRINT_LIMITS.NOTE_PAGES_MAX))
+    );
+    const desiredIds = new Set(clampedPages.map((p) => `p_${p.pageNumber}`));
+
+    await Promise.all([
+      ...clampedPages.map(async (page) => {
+        const pageDocId = `p_${page.pageNumber}`;
+        const pageRef = doc(db, `${notePath}/pages`, pageDocId);
+        const existingPage = existingPagesSnap.docs.find((d) => d.id === pageDocId);
+        const pagePayload = {
+          pageNumber: page.pageNumber,
+          title: page.title,
+          template: page.template,
+          aspectRatio: page.aspectRatio,
+          backgroundDataUrl: page.backgroundDataUrl || '',
+          strokes: page.strokes,
+          textBoxes: page.textBoxes,
+          images: page.images,
+          updatedAt: serverTimestamp(),
+        };
+        if (existingPage) {
+          await updateDoc(pageRef, pagePayload);
+        } else {
+          await setDoc(pageRef, {
+            ...pagePayload,
+            createdAt: serverTimestamp(),
+          });
+        }
+      }),
+      ...existingPagesSnap.docs
+        .filter((d) => !desiredIds.has(d.id))
+        .map((d) => deleteDoc(d.ref)),
+    ]);
+
+    return {
+      id: input.noteId,
+      ownerUid: input.ownerUid,
+      ownerName: cleanOwnerName,
+      subject: input.subject,
+      title: cleanTitle,
+      pageCount,
+      updatedAtMs: Date.now(),
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, notePath);
+  }
+}
+
+export async function deleteStudentNote(noteId: string): Promise<void> {
+  const notePath = `studentNotes/${noteId}`;
+  try {
+    const pagesSnap = await getDocs(
+      query(collection(db, `${notePath}/pages`), limit(BLUEPRINT_LIMITS.NOTE_PAGES_MAX))
+    );
+    await Promise.all(pagesSnap.docs.map((d) => deleteDoc(d.ref)));
+    await deleteDoc(doc(db, 'studentNotes', noteId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, notePath);
+  }
+}
+

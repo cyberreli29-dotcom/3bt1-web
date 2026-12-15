@@ -471,6 +471,9 @@ export interface InteractiveWorksheetContent {
   separateSheetSampleAnswer: string;
 }
 
+export type WorksheetStrokeShape = 'freehand' | 'line' | 'arrow' | 'rect' | 'circle';
+export type WorksheetEraserMode = 'spot' | 'stroke';
+
 export interface WorksheetStrokePoint {
   x: number;
   y: number;
@@ -483,6 +486,7 @@ export interface WorksheetStroke {
   color: string;
   widthRatio: number;
   points: WorksheetStrokePoint[];
+  shape?: WorksheetStrokeShape;
 }
 
 export interface WorksheetTextBox {
@@ -492,6 +496,40 @@ export interface WorksheetTextBox {
   text: string;
   color: string;
   fontSizeRatio: number;
+}
+
+export type MitschriftTemplate = 'lined' | 'grid' | 'dotted' | 'blank';
+
+export interface MitschriftImageLayer {
+  id: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  dataUrl: string;
+}
+
+export interface MitschriftPage {
+  pageNumber: number;
+  title: string;
+  template: MitschriftTemplate;
+  aspectRatio: number;
+  backgroundDataUrl: string | null;
+  strokes: WorksheetStroke[];
+  textBoxes: WorksheetTextBox[];
+  images: MitschriftImageLayer[];
+}
+
+export interface StudentNoteDoc {
+  id: string;
+  ownerUid: string;
+  ownerName: string;
+  subject: SubjectId;
+  title: string;
+  pageCount: number;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+  updatedAtMs?: number;
 }
 
 export interface TestItem {

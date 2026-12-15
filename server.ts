@@ -7,6 +7,7 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
+import { GoogleGenAI } from '@google/genai';
 import express, { type Request, type Response } from 'express';
 import { getApp, getApps, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
@@ -47,6 +48,42 @@ const UPLOAD_TMP_ROOT = path.resolve(os.tmpdir(), '3bt1-audio-uploads');
 const MATERIAL_TMP_ROOT = path.resolve(os.tmpdir(), '3bt1-material-uploads');
 const BOOTSTRAPPED_ADMIN_EMAIL = 'cyber.reli29@gmail.com';
 const STALE_UPLOAD_MS = 30 * 60 * 1000;
+const ASSISTANT_SYSTEM_INSTRUCTION =
+  'Du bist ein freundlicher, klar strukturierter Lern- und Alltags-KI-Assistent (Google Gemini). Antworte standardmäßig auf Deutsch (oder in der Sprache der Frage) präzise, verständlich und hilfreich.';
+const ALLOWED_ASSISTANT_MODELS = new Set([
+  'gemini-4-hydrogen',
+  'gemini-3.5-flash-lite',
+]);
+
+interface AssistantSessionEntry {
+  steps: unknown[];
+  updatedAtMs: number;
+}
+
+const assistantSessions = new Map<string, AssistantSessionEntry>();
+
+function pruneAssistantSessions(): void {
+  const now = Date.now();
+  for (const [key, entry] of assistantSessions.entries()) {
+    if (now - entry.updatedAtMs > STALE_UPLOAD_MS) {
+      assistantSessions.delete(key);
+    }
+  }
+  while (assistantSessions.size > 120) {
+    const oldestKey = assistantSessions.keys().next().value;
+    if (!oldestKey) break;
+    assistantSessions.delete(oldestKey);
+  }
+}
+
+function getGeminiClient(): GoogleGenAI | null {
+  const apiKey = (process.env.GEMINI_API_KEY || '').trim();
+  if (!apiKey) return null;
+  return new GoogleGenAI({
+    apiKey,
+    httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+  });
+}
 
 interface FirebaseAppletConfig {
   projectId: string;
@@ -1061,6 +1098,234 @@ async function startServer(): Promise<void> {
       sendAuthOrServerError(res, error, 'Material konnte nicht gelöscht werden.');
     }
   });
+
+  // Floating Google Gemini AI Assistant endpoint (stateless Interactions API with optional in-memory turn replay)
+  app.post(
+    '/api/assistant/chat',
+    express.json({ limit: '4mb' }),
+    async (req: Request, res: Response) => {
+      try {
+        const ai = getGeminiClient();
+        if (!ai) {
+          res.status(503).json({
+            error:
+              'KI-Assistent ist auf dem Server noch nicht verbunden (GEMINI_API_KEY fehlt). Du kannst rechts oben direkt „Gemini öffnen“ nutzen.',
+          });
+          return;
+        }
+
+        const requestedModel =
+          typeof req.body?.model === 'string' ? req.body.model.trim() : '';
+        const model = ALLOWED_ASSISTANT_MODELS.has(requestedModel)
+          ? requestedModel
+          : 'gemini-4-hydrogen';
+
+        const rawMessages = Array.isArray(req.body?.messages)
+          ? (req.body.messages as { role?: unknown; text?: unknown }[])
+          : [];
+        const cleanMessages = rawMessages
+          .filter(
+            (m) =>
+              (m?.role === 'user' || m?.role === 'model') &&
+              typeof m.text === 'string' &&
+              m.text.trim().length > 0
+          )
+          .slice(-20)
+          .map((m) => ({
+            role: m.role as 'user' | 'model',
+            text: String(m.text).trim().slice(0, 4000),
+          }));
+
+        if (cleanMessages.length === 0) {
+          res.status(400).json({ error: 'Bitte gib eine Nachricht ein.' });
+          return;
+        }
+
+        const lastMsg = cleanMessages[cleanMessages.length - 1];
+        if (lastMsg.role !== 'user') {
+          res.status(400).json({ error: 'Letzte Nachricht muss vom Benutzer stammen.' });
+          return;
+        }
+
+        let attachedImage: { mime_type: string; data: string } | null = null;
+        if (typeof req.body?.attachedImageDataUrl === 'string') {
+          const imgMatch = /^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/.exec(
+            req.body.attachedImageDataUrl.trim()
+          );
+          if (imgMatch && imgMatch[2].length <= 3_500_000) {
+            attachedImage = {
+              mime_type: imgMatch[1],
+              data: imgMatch[2],
+            };
+          }
+        }
+
+        const incomingSessionId =
+          typeof req.body?.sessionId === 'string' &&
+          /^[a-zA-Z0-9_-]{8,64}$/.test(req.body.sessionId.trim())
+            ? req.body.sessionId.trim()
+            : crypto.randomUUID();
+
+        pruneAssistantSessions();
+        const existingSession = assistantSessions.get(incomingSessionId);
+
+        const currentUserContent: Array<
+          | { type: 'text'; text: string }
+          | { type: 'image'; mime_type: string; data: string }
+        > = [];
+        if (attachedImage) {
+          currentUserContent.push({
+            type: 'image',
+            mime_type: attachedImage.mime_type,
+            data: attachedImage.data,
+          });
+        }
+        currentUserContent.push({
+          type: 'text',
+          text: lastMsg.text,
+        });
+
+        let interactionInput: unknown;
+        if (existingSession && existingSession.steps.length > 0) {
+          interactionInput = [
+            ...existingSession.steps,
+            { type: 'user_input', content: currentUserContent },
+          ];
+        } else if (cleanMessages.length > 1) {
+          const historyLines = cleanMessages
+            .slice(0, -1)
+            .map((m) => `${m.role === 'user' ? 'Nutzer' : 'Assistent'}: ${m.text}`)
+            .join('\n');
+          const promptWithHistory = `Bisheriger Gesprächsverlauf:\n${historyLines}\n\nAktuelle Frage:\n${lastMsg.text}`;
+          interactionInput = attachedImage
+            ? [
+                {
+                  type: 'image',
+                  mime_type: attachedImage.mime_type,
+                  data: attachedImage.data,
+                },
+                { type: 'text', text: promptWithHistory },
+              ]
+            : promptWithHistory;
+        } else {
+          interactionInput = attachedImage ? currentUserContent : lastMsg.text;
+        }
+
+        const runInteraction = async (targetModel: string) => {
+          return ai.interactions.create({
+            model: targetModel,
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            input: interactionInput as any,
+            system_instruction: ASSISTANT_SYSTEM_INSTRUCTION,
+            ...(targetModel === 'gemini-4-hydrogen'
+              ? { generation_config: { thinking_level: 'low' } }
+              : {}),
+            store: false,
+          });
+        };
+
+        let usedModel = model;
+        let interaction;
+        try {
+          if (model === 'gemini-4-hydrogen') {
+            interaction = await Promise.race([
+              runInteraction(model),
+              new Promise<never>((_resolve, reject) => {
+                setTimeout(() => reject(new Error('503_TIMEOUT_FALLBACK')), 6500);
+              }),
+            ]);
+          } else {
+            interaction = await runInteraction(model);
+          }
+        } catch (primaryErr) {
+          const primaryMsg = primaryErr instanceof Error ? primaryErr.message : '';
+          const status =
+            typeof (primaryErr as { status?: unknown })?.status === 'number'
+              ? (primaryErr as { status: number }).status
+              : 0;
+          if (
+            model === 'gemini-4-hydrogen' &&
+            (primaryMsg === '503_TIMEOUT_FALLBACK' ||
+              status === 503 ||
+              primaryMsg.includes('503') ||
+              primaryMsg.includes('service_unavailable') ||
+              primaryMsg.includes('high demand'))
+          ) {
+            usedModel = 'gemini-3.5-flash-lite';
+            interaction = await runInteraction('gemini-3.5-flash-lite');
+          } else {
+            throw primaryErr;
+          }
+        }
+
+        const replyText =
+          interaction.output_text?.trim() ||
+          'Keine Textantwort erhalten. Bitte formuliere deine Frage noch einmal.';
+
+        const nextSteps = Array.isArray(interaction.steps)
+          ? existingSession && existingSession.steps.length > 0
+            ? [
+                ...existingSession.steps,
+                { type: 'user_input', content: currentUserContent },
+                ...interaction.steps,
+              ]
+            : [
+                { type: 'user_input', content: currentUserContent },
+                ...interaction.steps,
+              ]
+          : [];
+
+        if (nextSteps.length > 0) {
+          assistantSessions.set(incomingSessionId, {
+            steps: nextSteps.slice(-40),
+            updatedAtMs: Date.now(),
+          });
+        }
+
+        res.json({
+          reply: replyText,
+          sessionId: incomingSessionId,
+          model: usedModel,
+        });
+      } catch (error) {
+        const msg = error instanceof Error ? error.message : '';
+        const status =
+          typeof (error as { status?: unknown })?.status === 'number'
+            ? (error as { status: number }).status
+            : 0;
+        if (msg.includes('429') || msg.includes('RESOURCE_EXHAUSTED') || status === 429) {
+          res.status(429).json({
+            error:
+              'Zu viele Anfragen in kurzer Zeit. Bitte warte einen Moment oder probiere Gemini Lite.',
+          });
+          return;
+        }
+        if (
+          status === 503 ||
+          msg.includes('503') ||
+          msg.includes('service_unavailable') ||
+          msg.includes('high demand')
+        ) {
+          res.status(503).json({
+            error:
+              'Der Google KI-Dienst ist gerade kurz überlastet. Bitte versuche es in wenigen Sekunden erneut.',
+          });
+          return;
+        }
+        if (msg.includes('API_KEY_INVALID') || msg.includes('PERMISSION_DENIED')) {
+          res.status(503).json({
+            error:
+              'Der Server-API-Schlüssel ist ungültig oder nicht freigegeben. Du kannst rechts oben „Gemini öffnen“ verwenden.',
+          });
+          return;
+        }
+        console.error('Assistant chat error:', error);
+        res.status(500).json({
+          error: 'Antwort konnte gerade nicht abgerufen werden. Bitte erneut versuchen.',
+        });
+      }
+    }
+  );
 
   const httpServer = http.createServer(app);
 

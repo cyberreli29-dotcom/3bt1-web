@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  applyEraserToStrokes,
   calculatePinchZoomPercent,
   clampZoomPercent,
   classifyWorksheetPointer,
@@ -11,6 +12,7 @@ import {
   computePinchTransform,
   computeStrokeWidthPx,
   doesEraserHitStroke,
+  eraseStrokePartial,
   getTouchDistance,
   getTouchMidpoint,
   isBarChart2OrderCorrect,
@@ -174,6 +176,35 @@ describe('worksheetEngine (Stylus, Touch & Mobile Answer Logic)', () => {
     };
     assert.equal(doesEraserHitStroke(stroke, 0.255, 0.355), true);
     assert.equal(doesEraserHitStroke(stroke, 0.8, 0.8), false);
+  });
+
+  it('splits a long freehand stroke into two intact pieces with the spot eraser without deleting everything', () => {
+    const lineStroke: WorksheetStroke = {
+      id: 'long-line',
+      tool: 'pen',
+      color: '#0b2545',
+      widthRatio: 0.003,
+      points: [
+        { x: 0.1, y: 0.5, p: 0.5 },
+        { x: 0.9, y: 0.5, p: 0.5 },
+      ],
+    };
+    // Erase ONLY a 0.05-radius gap right in the center (0.5, 0.5)
+    const pieces = eraseStrokePartial(lineStroke, 0.5, 0.5, 0.05);
+    assert.equal(pieces.length, 2);
+    assert.ok(pieces[0].points[0].x <= 0.12);
+    assert.ok(pieces[0].points[pieces[0].points.length - 1].x < 0.46);
+    assert.ok(pieces[1].points[0].x > 0.54);
+    assert.ok(pieces[1].points[pieces[1].points.length - 1].x >= 0.88);
+
+    // Rapid interpolated drag across one stroke splits it in spot mode, or deletes whole stroke in stroke mode
+    const spotRes = applyEraserToStrokes([lineStroke], { x: 0.5, y: 0.44 }, { x: 0.5, y: 0.56 }, 0.04, 'spot');
+    assert.equal(spotRes.changed, true);
+    assert.equal(spotRes.strokes.length, 2);
+
+    const strokeRes = applyEraserToStrokes([lineStroke], { x: 0.5, y: 0.44 }, { x: 0.5, y: 0.56 }, 0.04, 'stroke');
+    assert.equal(strokeRes.changed, true);
+    assert.equal(strokeRes.strokes.length, 0);
   });
 
   it('validates Bar Chart 1 & 2 gap answers and sentence ordering', () => {

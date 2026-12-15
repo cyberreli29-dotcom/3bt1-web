@@ -23,18 +23,22 @@ import {
 import { WORKSHEET_PAGE_SOLUTIONS } from '../../constants/englishBarChartsUnitData';
 import type {
   TestItem,
+  WorksheetEraserMode,
   WorksheetStroke,
   WorksheetTextBox,
 } from '../../types';
 import { safeGetLocal, safeSetLocal } from '../../utils/storage';
 import {
+  drawIncrementalPenSegment,
+  drawSmoothStroke,
+} from '../../utils/inkCanvasRenderer';
+import {
+  applyEraserToStrokes,
   clampZoomPercent,
   classifyWorksheetPointer,
   computeCanvasBackingSize,
   computeCommittedScrollOffsets,
   computePinchTransform,
-  computeStrokeWidthPx,
-  doesEraserHitStroke,
   getTouchDistance,
   getTouchMidpoint,
   MAX_WORKSHEET_ZOOM,
@@ -90,153 +94,6 @@ function loadPageAnnotations(key: string): PageAnnotations {
   }
 }
 
-function drawSmoothStroke(
-  ctx: CanvasRenderingContext2D,
-  stroke: WorksheetStroke,
-  widthPx: number,
-  heightPx: number
-) {
-  if (stroke.points.length === 0) return;
-
-  ctx.save();
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  ctx.strokeStyle = stroke.color;
-  ctx.fillStyle = stroke.color;
-
-  if (stroke.tool === 'highlighter') {
-    ctx.globalAlpha = 0.34;
-    ctx.globalCompositeOperation = 'multiply';
-  } else {
-    ctx.globalAlpha = 1;
-    ctx.globalCompositeOperation = 'source-over';
-  }
-
-  const pts = stroke.points;
-  if (pts.length === 1) {
-    const r = computeStrokeWidthPx(stroke.widthRatio, widthPx, pts[0].p, stroke.tool) / 2;
-    ctx.beginPath();
-    ctx.arc(pts[0].x * widthPx, pts[0].y * heightPx, r, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-    return;
-  }
-
-  if (stroke.tool === 'highlighter') {
-    ctx.lineWidth = computeStrokeWidthPx(stroke.widthRatio, widthPx, 0.5, 'highlighter');
-    ctx.beginPath();
-    ctx.moveTo(pts[0].x * widthPx, pts[0].y * heightPx);
-    for (let i = 1; i < pts.length - 1; i++) {
-      const xc = ((pts[i].x + pts[i + 1].x) / 2) * widthPx;
-      const yc = ((pts[i].y + pts[i + 1].y) / 2) * heightPx;
-      ctx.quadraticCurveTo(pts[i].x * widthPx, pts[i].y * heightPx, xc, yc);
-    }
-    const last = pts[pts.length - 1];
-    ctx.lineTo(last.x * widthPx, last.y * heightPx);
-    ctx.stroke();
-    ctx.restore();
-    return;
-  }
-
-  for (let i = 1; i < pts.length; i++) {
-    const prev = pts[i - 1];
-    const curr = pts[i];
-    const prevX = prev.x * widthPx;
-    const prevY = prev.y * heightPx;
-    const currX = curr.x * widthPx;
-    const currY = curr.y * heightPx;
-    ctx.lineWidth = computeStrokeWidthPx(
-      stroke.widthRatio,
-      widthPx,
-      (prev.p + curr.p) / 2,
-      'pen'
-    );
-    ctx.beginPath();
-    if (i === 1) {
-      ctx.moveTo(prevX, prevY);
-      ctx.lineTo((prevX + currX) / 2, (prevY + currY) / 2);
-    } else {
-      const prev2 = pts[i - 2];
-      const mid1X = ((prev2.x + prev.x) / 2) * widthPx;
-      const mid1Y = ((prev2.y + prev.y) / 2) * heightPx;
-      const mid2X = (prevX + currX) / 2;
-      const mid2Y = (prevY + currY) / 2;
-      ctx.moveTo(mid1X, mid1Y);
-      ctx.quadraticCurveTo(prevX, prevY, mid2X, mid2Y);
-    }
-    ctx.stroke();
-  }
-
-  const last = pts[pts.length - 1];
-  const prev = pts[pts.length - 2];
-  ctx.lineWidth = computeStrokeWidthPx(stroke.widthRatio, widthPx, last.p, 'pen');
-  ctx.beginPath();
-  ctx.moveTo(((prev.x + last.x) / 2) * widthPx, ((prev.y + last.y) / 2) * heightPx);
-  ctx.lineTo(last.x * widthPx, last.y * heightPx);
-  ctx.stroke();
-
-  ctx.restore();
-}
-
-function drawIncrementalPenSegment(
-  ctx: CanvasRenderingContext2D,
-  stroke: WorksheetStroke,
-  fromIdx: number,
-  widthPx: number,
-  heightPx: number
-) {
-  const pts = stroke.points;
-  if (pts.length === 0) return;
-
-  ctx.save();
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  ctx.strokeStyle = stroke.color;
-  ctx.fillStyle = stroke.color;
-  ctx.globalAlpha = 1;
-  ctx.globalCompositeOperation = 'source-over';
-
-  if (pts.length === 1) {
-    const r = computeStrokeWidthPx(stroke.widthRatio, widthPx, pts[0].p, 'pen') / 2;
-    ctx.beginPath();
-    ctx.arc(pts[0].x * widthPx, pts[0].y * heightPx, r, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-    return;
-  }
-
-  const start = Math.max(1, fromIdx);
-  for (let i = start; i < pts.length; i++) {
-    const prev = pts[i - 1];
-    const curr = pts[i];
-    const prevX = prev.x * widthPx;
-    const prevY = prev.y * heightPx;
-    const currX = curr.x * widthPx;
-    const currY = curr.y * heightPx;
-    ctx.lineWidth = computeStrokeWidthPx(
-      stroke.widthRatio,
-      widthPx,
-      (prev.p + curr.p) / 2,
-      'pen'
-    );
-    ctx.beginPath();
-    if (i === 1) {
-      ctx.moveTo(prevX, prevY);
-      ctx.lineTo((prevX + currX) / 2, (prevY + currY) / 2);
-    } else {
-      const prev2 = pts[i - 2];
-      const mid1X = ((prev2.x + prev.x) / 2) * widthPx;
-      const mid1Y = ((prev2.y + prev.y) / 2) * heightPx;
-      const mid2X = (prevX + currX) / 2;
-      const mid2Y = (prevY + currY) / 2;
-      ctx.moveTo(mid1X, mid1Y);
-      ctx.quadraticCurveTo(prevX, prevY, mid2X, mid2Y);
-    }
-    ctx.stroke();
-  }
-  ctx.restore();
-}
-
 interface WorksheetStylusSession {
   activePenPointerId: number | null;
   lastPenActivityMs: number;
@@ -266,6 +123,7 @@ interface ContinuousWorksheetPageProps {
   linedPaper?: boolean;
   promptBanner?: string;
   activeTool: ActiveTool;
+  eraserMode: WorksheetEraserMode;
   penColor: string;
   highlighterColor: string;
   penWidthRatio: number;
@@ -289,6 +147,7 @@ function ContinuousWorksheetPage({
   linedPaper = false,
   promptBanner,
   activeTool,
+  eraserMode,
   penColor,
   highlighterColor,
   penWidthRatio,
@@ -310,6 +169,7 @@ function ContinuousWorksheetPage({
   const stageRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const activeStrokeRef = useRef<WorksheetStroke | null>(null);
+  const lastEraserPtRef = useRef<{ x: number; y: number } | null>(null);
   const activePointerIdRef = useRef<number | null>(null);
   const activePointerTypeRef = useRef<string | null>(null);
   const strokeStartMsRef = useRef<number>(0);
@@ -548,10 +408,12 @@ function ContinuousWorksheetPage({
     if (activeTool === 'eraser') {
       activePointerIdRef.current = e.pointerId;
       activePointerTypeRef.current = e.pointerType;
-      setAnnotations((prev) => ({
-        ...prev,
-        strokes: prev.strokes.filter((s) => !doesEraserHitStroke(s, pt.x, pt.y)),
-      }));
+      lastEraserPtRef.current = { x: pt.x, y: pt.y };
+      setAnnotations((prev) => {
+        const res = applyEraserToStrokes(prev.strokes, pt, pt, 0.022, eraserMode);
+        if (!res.changed) return prev;
+        return { ...prev, strokes: res.strokes };
+      });
       return;
     }
 
@@ -616,10 +478,12 @@ function ContinuousWorksheetPage({
     if (activeTool === 'eraser') {
       const lastEv = eventList[eventList.length - 1];
       const pt = normalizePagePoint(lastEv.clientX, lastEv.clientY, rect, lastEv.pressure);
+      const prevPt = lastEraserPtRef.current || pt;
+      lastEraserPtRef.current = { x: pt.x, y: pt.y };
       setAnnotations((prev) => {
-        const nextStrokes = prev.strokes.filter((s) => !doesEraserHitStroke(s, pt.x, pt.y));
-        if (nextStrokes.length === prev.strokes.length) return prev;
-        return { ...prev, strokes: nextStrokes };
+        const res = applyEraserToStrokes(prev.strokes, prevPt, pt, 0.022, eraserMode);
+        if (!res.changed) return prev;
+        return { ...prev, strokes: res.strokes };
       });
       return;
     }
@@ -680,6 +544,7 @@ function ContinuousWorksheetPage({
 
     const finished = activeStrokeRef.current;
     activeStrokeRef.current = null;
+    lastEraserPtRef.current = null;
     if (finished && finished.points.length > 0) {
       setAnnotations((prev) => ({
         ...prev,
@@ -945,6 +810,7 @@ export function WorksheetAnnotatorModule({
   } | null>(null);
 
   const [activeTool, setActiveTool] = useState<ActiveTool>('pen');
+  const [eraserMode, setEraserMode] = useState<WorksheetEraserMode>('spot');
   const [penColor, setPenColor] = useState<string>(PEN_COLORS[0].hex);
   const [highlighterColor, setHighlighterColor] = useState<string>(HIGHLIGHTER_COLORS[0].hex);
   const [penWidthRatio, setPenWidthRatio] = useState<number>(PEN_WIDTHS[1].ratio);
@@ -1822,6 +1688,7 @@ export function WorksheetAnnotatorModule({
                     backgroundAlt={page.title}
                     aspectRatio={page.aspectRatio}
                     activeTool={activeTool}
+                    eraserMode={eraserMode}
                     penColor={penColor}
                     highlighterColor={highlighterColor}
                     penWidthRatio={penWidthRatio}
@@ -1848,6 +1715,7 @@ export function WorksheetAnnotatorModule({
                     linedPaper
                     promptBanner={`Task: ${worksheet.separateSheetPrompt} (TIP: ${worksheet.separateSheetTip})`}
                     activeTool={activeTool}
+                    eraserMode={eraserMode}
                     penColor={penColor}
                     highlighterColor={highlighterColor}
                     penWidthRatio={penWidthRatio}
@@ -1946,6 +1814,32 @@ export function WorksheetAnnotatorModule({
                   );
                 })}
               </div>
+
+              {/* Eraser Mode Switch when Eraser active (Stelle vs. Strich) */}
+              {activeTool === 'eraser' && (
+                <>
+                  <button
+                    type="button"
+                    aria-label={
+                      eraserMode === 'spot'
+                        ? 'Stellen-Radierer aktiv (klicken für ganzen Strich)'
+                        : 'Strich-Radierer aktiv (klicken für Stellen-Radierer)'
+                    }
+                    title={
+                      eraserMode === 'spot'
+                        ? 'Stellen-Radierer (nur berührte Stelle löschen)'
+                        : 'Strich-Radierer (ganzen Strich löschen)'
+                    }
+                    onClick={() =>
+                      setEraserMode((m) => (m === 'spot' ? 'stroke' : 'spot'))
+                    }
+                    className="w-9 sm:w-10 py-1.5 rounded-xl flex flex-col items-center justify-center gap-0.5 text-[9px] font-extrabold cursor-pointer shrink-0 border bg-rose-50 text-rose-800 border-rose-200 hover:border-rose-400"
+                  >
+                    <span>{eraserMode === 'spot' ? 'Stelle' : 'Strich'}</span>
+                  </button>
+                  <div className="w-7 h-px bg-slate-200 my-0.5 shrink-0" />
+                </>
+              )}
 
               {/* Stroke Thickness Dots */}
               {activeTool === 'pen' && (

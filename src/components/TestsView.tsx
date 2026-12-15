@@ -5,6 +5,7 @@ import {
   ClipboardCheck,
   Download,
   ExternalLink,
+  Eye,
   FileText,
   Film,
   FolderUp,
@@ -17,15 +18,20 @@ import {
   Music,
   Network,
   Pen,
+  PenTool,
+  Plus,
   ShieldCheck,
   StickyNote,
+  Trash2,
   Trophy,
   Upload,
+  Users,
 } from 'lucide-react';
 import { SUBJECTS, SUBJECT_MAP } from '../constants/subjects';
 import { GAME_ART_ASSETS } from '../game/gameTypes';
-import type { SubjectId, TestItem } from '../types';
+import type { StudentNoteDoc, SubjectId, TestItem } from '../types';
 import type { AdminMaterialItem } from '../utils/adminMaterialsStore';
+import { filterNotesBySubject } from '../utils/mitschriftStore';
 import { filterTestsBySubject } from '../utils/validation';
 import { MascotAvatar } from './MascotAvatar';
 import type { StudioStepId } from './studio/LearningUnitStudio';
@@ -34,6 +40,12 @@ interface TestsViewProps {
   tests: TestItem[];
   loading: boolean;
   isAdmin?: boolean;
+  ownNotes?: StudentNoteDoc[];
+  classNotes?: StudentNoteDoc[];
+  notesLoading?: boolean;
+  onCreateNote?: (subject: SubjectId) => void;
+  onOpenNote?: (note: StudentNoteDoc, readOnly?: boolean) => void;
+  onDeleteNote?: (noteId: string) => void;
   onOpenAdminUpload?: () => void;
   sharedMaterials?: AdminMaterialItem[];
   onSelectTest: (test: TestItem, initialStep?: StudioStepId) => void;
@@ -123,21 +135,52 @@ function buildQuickTiles(unit: NonNullable<TestItem['unit']>): {
   ];
 }
 
+function formatNoteUpdated(ms?: number): string {
+  if (!ms) return 'Gerade eben';
+  return new Intl.DateTimeFormat('de-DE', {
+    day: '2-digit',
+    month: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(new Date(ms));
+}
+
 export function TestsView({
   tests,
   loading,
   isAdmin = false,
+  ownNotes = [],
+  classNotes = [],
+  notesLoading = false,
+  onCreateNote,
+  onOpenNote,
+  onDeleteNote,
   onOpenAdminUpload,
   sharedMaterials = [],
   onSelectTest,
   onLaunchGame,
 }: TestsViewProps) {
-  const [selectedSubject, setSelectedSubject] = useState<SubjectId | 'all'>('all');
+  const [selectedSubject, setSelectedSubject] = useState<SubjectId>(
+    SUBJECTS[0]?.id || 'anatomie'
+  );
   const [heroImgFailedById, setHeroImgFailedById] = useState<Record<string, boolean>>({});
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
+  const activeSubjectMeta = SUBJECT_MAP[selectedSubject] || SUBJECTS[0];
 
   const filteredTests = useMemo(
     () => filterTestsBySubject(tests, selectedSubject),
     [tests, selectedSubject]
+  );
+
+  const subjectOwnNotes = useMemo(
+    () => filterNotesBySubject(ownNotes, selectedSubject),
+    [ownNotes, selectedSubject]
+  );
+
+  const subjectClassNotes = useMemo(
+    () => (isAdmin ? filterNotesBySubject(classNotes, selectedSubject) : []),
+    [isAdmin, classNotes, selectedSubject]
   );
 
   const playableUnits = useMemo(
@@ -272,39 +315,237 @@ export function TestsView({
         </div>
       </div>
 
-      {/* Mobile horizontal scroll rail, wraps cleanly on tablet/desktop */}
+      {/* Mobile horizontal scroll rail, wraps cleanly on tablet/desktop — Alle Fächer entfernt */}
       <div
         id="test-filters"
         className="flex sm:flex-wrap gap-2 overflow-x-auto sm:overflow-visible no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0 pb-1"
         role="group"
-        aria-label="Fächer filtern"
+        aria-label="Fach auswählen"
       >
-        <button
-          type="button"
-          onClick={() => setSelectedSubject('all')}
-          className={`px-3.5 min-h-[44px] rounded-xl text-xs sm:text-sm font-semibold border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-            selectedSubject === 'all'
-              ? 'bg-[#0b2545] text-white border-transparent shadow-xs'
-              : 'bg-white text-slate-700 border-[#d8e6df] hover:text-[#0b2545]'
-          }`}
-        >
-          Alle Fächer
-        </button>
-        {SUBJECTS.map((subj) => (
-          <button
-            key={subj.id}
-            type="button"
-            onClick={() => setSelectedSubject(subj.id)}
-            className={`px-3.5 min-h-[44px] rounded-xl text-xs sm:text-sm font-semibold border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-              selectedSubject === subj.id
-                ? 'bg-[#0b2545] text-white border-transparent shadow-xs'
-                : 'bg-white text-slate-700 border-[#d8e6df] hover:text-[#0b2545]'
-            }`}
-          >
-            {subj.label}
-          </button>
-        ))}
+        {SUBJECTS.map((subj) => {
+          const isSelected = selectedSubject === subj.id;
+          const noteCount = ownNotes.filter((n) => n.subject === subj.id).length;
+          return (
+            <button
+              key={subj.id}
+              type="button"
+              onClick={() => {
+                setConfirmDeleteId(null);
+                setSelectedSubject(subj.id);
+              }}
+              className={`inline-flex items-center gap-1.5 px-3.5 min-h-[44px] rounded-xl text-xs sm:text-sm font-semibold border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                isSelected
+                  ? 'bg-[#0b2545] text-white border-transparent shadow-xs'
+                  : 'bg-white text-slate-700 border-[#d8e6df] hover:text-[#0b2545]'
+              }`}
+            >
+              <span>{subj.label}</span>
+              {noteCount > 0 && (
+                <span
+                  className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold tabular-nums ${
+                    isSelected
+                      ? 'bg-emerald-400/25 text-emerald-200'
+                      : 'bg-emerald-50 text-[#0d9488]'
+                  }`}
+                >
+                  {noteCount}
+                </span>
+              )}
+            </button>
+          );
+        })}
       </div>
+
+      {/* Fach-Workspace Header + Mitschrift schreiben (in jedem Fach verfügbar) */}
+      <section
+        id="mitschrift-workspace"
+        aria-label={`Mitschrift schreiben in ${activeSubjectMeta?.label || selectedSubject}`}
+        className="bg-white rounded-3xl border border-[#d8e6df] p-5 sm:p-6 shadow-xs space-y-4"
+      >
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-[#0b2545] to-[#0d9488] text-white flex items-center justify-center shrink-0 shadow-xs">
+              <PenTool className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <h3 className="font-display text-lg sm:text-xl font-bold text-[#0b2545]">
+                  Mitschrift schreiben · {activeSubjectMeta?.label || selectedSubject}
+                </h3>
+              </div>
+              <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
+                Tablet-Stift, Marker, Formen, Stellen-Radierer, Zoom sowie Bilder- &amp;
+                PowerPoint-Import — direkt für {activeSubjectMeta?.label || selectedSubject}.
+              </p>
+            </div>
+          </div>
+
+          {onCreateNote && (
+            <button
+              type="button"
+              id="create-mitschrift-btn"
+              onClick={() => onCreateNote(selectedSubject)}
+              className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 sm:px-5 rounded-xl bg-gradient-to-r from-[#0b2545] via-[#0d9488] to-[#0f766e] hover:opacity-95 text-white text-xs sm:text-sm font-bold shadow-xs cursor-pointer shrink-0 whitespace-nowrap"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Neue Mitschrift</span>
+            </button>
+          )}
+        </div>
+
+        {notesLoading && subjectOwnNotes.length === 0 ? (
+          <div className="py-5 text-center text-xs text-slate-500">
+            Mitschriften werden geladen...
+          </div>
+        ) : subjectOwnNotes.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-[#c9dcd4] bg-[#f8fbfa] px-4 py-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+            <div>
+              <p className="text-sm font-bold text-[#0b2545]">
+                Noch keine eigene Mitschrift in {activeSubjectMeta?.label || selectedSubject}
+              </p>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Starte eine leere, linierte, karierte oder gepunktete Seite — oder importiere
+                eine PowerPoint-Präsentation direkt hinein.
+              </p>
+            </div>
+            {onCreateNote && (
+              <button
+                type="button"
+                onClick={() => onCreateNote(selectedSubject)}
+                className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-xl border border-[#0d9488] bg-white hover:bg-emerald-50 text-xs font-bold text-[#0b2545] cursor-pointer shrink-0"
+              >
+                <Pen className="w-3.5 h-3.5 text-[#0d9488]" />
+                <span>Jetzt starten</span>
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {subjectOwnNotes.map((note) => (
+              <article
+                key={note.id}
+                className="rounded-2xl border border-[#d8e6df] bg-[#f8fbfa] p-4 flex flex-col justify-between gap-3 hover:border-[#0d9488] transition-colors"
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-slate-500 mb-1">
+                    <span className="text-[#0d9488] font-bold">
+                      {note.pageCount} {note.pageCount === 1 ? 'Seite' : 'Seiten'}
+                    </span>
+                    <span className="tabular-nums">
+                      {formatNoteUpdated(note.updatedAtMs)}
+                    </span>
+                  </div>
+                  <h4 className="font-display font-bold text-sm sm:text-base text-[#0b2545] line-clamp-2">
+                    {note.title}
+                  </h4>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#d8e6df]/70">
+                  {onOpenNote && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenNote(note, false)}
+                      className="flex-1 inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3 rounded-xl bg-[#0b2545] hover:bg-[#133868] text-white text-xs font-bold cursor-pointer transition-colors"
+                    >
+                      <Pen className="w-3.5 h-3.5" />
+                      <span>Öffnen &amp; schreiben</span>
+                    </button>
+                  )}
+
+                  {onDeleteNote && (
+                    confirmDeleteId === note.id ? (
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setConfirmDeleteId(null);
+                            onDeleteNote(note.id);
+                          }}
+                          className="min-h-[40px] px-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold cursor-pointer"
+                        >
+                          Löschen
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(null)}
+                          className="min-h-[40px] px-2 rounded-xl border border-slate-200 bg-white text-slate-600 text-xs font-semibold cursor-pointer"
+                        >
+                          Nein
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteId(note.id)}
+                        aria-label={`Mitschrift ${note.title} löschen`}
+                        className="w-10 h-10 rounded-xl border border-slate-200 bg-white text-slate-500 hover:text-red-600 hover:border-red-200 flex items-center justify-center cursor-pointer shrink-0"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    )
+                  )}
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+
+        {/* Admin: alle Schüler-Mitschriften in diesem Fach einsehen */}
+        {isAdmin && (
+          <div className="pt-4 border-t border-slate-100 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Users className="w-4 h-4 text-[#0d9488]" />
+                <h4 className="font-display font-bold text-sm text-[#0b2545]">
+                  Klassen-Mitschriften in {activeSubjectMeta?.label || selectedSubject} (
+                  {subjectClassNotes.length})
+                </h4>
+              </div>
+              <span className="text-[11px] font-semibold text-slate-500">
+                Nur für Admins sichtbar
+              </span>
+            </div>
+
+            {subjectClassNotes.length === 0 ? (
+              <p className="text-xs text-slate-500 bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5">
+                In diesem Fach hat noch kein Schüler eine gespeicherte Cloud-Mitschrift erstellt.
+              </p>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                {subjectClassNotes.map((cn) => (
+                  <div
+                    key={`admin-note-${cn.id}`}
+                    className="rounded-xl border border-emerald-200 bg-emerald-50/50 px-3.5 py-2.5 flex items-center justify-between gap-2.5"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-[11px] font-bold text-[#0f766e] truncate">
+                        {cn.ownerName || 'Schüler'} · {cn.pageCount}{' '}
+                        {cn.pageCount === 1 ? 'Seite' : 'Seiten'}
+                      </p>
+                      <p className="text-xs sm:text-sm font-bold text-[#0b2545] truncate">
+                        {cn.title}
+                      </p>
+                      <p className="text-[10px] text-slate-500 tabular-nums">
+                        {formatNoteUpdated(cn.updatedAtMs)}
+                      </p>
+                    </div>
+                    {onOpenNote && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenNote(cn, true)}
+                        className="inline-flex items-center gap-1 min-h-[38px] px-3 rounded-xl bg-white border border-emerald-300 hover:border-[#0d9488] text-xs font-bold text-[#0b2545] cursor-pointer shrink-0"
+                      >
+                        <Eye className="w-3.5 h-3.5 text-[#0d9488]" />
+                        <span>Ansehen</span>
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </section>
 
       {loading ? (
         <div className="bg-white border border-[#d8e6df] rounded-2xl p-10 text-center text-slate-500 text-sm">

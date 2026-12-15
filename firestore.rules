@@ -298,6 +298,57 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidStudentNote(data) {
+      return data.keys().hasAll([
+          'ownerUid', 'ownerName', 'subject', 'title', 'pageCount', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerUid', 'ownerName', 'subject', 'title', 'pageCount', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerUid)
+        && data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 32
+        && data.subject is string && isValidSubject(data.subject)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 100
+        && data.pageCount is int && data.pageCount >= 1 && data.pageCount <= 40
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStudentNotePage(data) {
+      return data.keys().hasAll([
+          'pageNumber', 'title', 'template', 'aspectRatio', 'backgroundDataUrl',
+          'strokes', 'textBoxes', 'images', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'pageNumber', 'title', 'template', 'aspectRatio', 'backgroundDataUrl',
+          'strokes', 'textBoxes', 'images', 'createdAt', 'updatedAt'
+        ])
+        && data.pageNumber is int && data.pageNumber >= 1 && data.pageNumber <= 40
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 100
+        && data.template in ['lined', 'grid', 'dotted', 'blank']
+        && (data.aspectRatio is float || data.aspectRatio is int)
+        && data.aspectRatio >= 0.4 && data.aspectRatio <= 3.0
+        && data.backgroundDataUrl is string && data.backgroundDataUrl.size() <= 260000
+        && data.strokes is list && data.strokes.size() <= 450
+        && (data.strokes.size() == 0 || (
+          data.strokes[0] is map
+          && data.strokes[0].keys().hasOnly(['id', 'tool', 'color', 'widthRatio', 'points', 'shape'])
+        ))
+        && data.textBoxes is list && data.textBoxes.size() <= 60
+        && (data.textBoxes.size() == 0 || (
+          data.textBoxes[0] is map
+          && data.textBoxes[0].keys().hasOnly(['id', 'x', 'y', 'text', 'color', 'fontSizeRatio'])
+        ))
+        && data.images is list && data.images.size() <= 6
+        && (data.images.size() == 0 || (
+          data.images[0] is map
+          && data.images[0].keys().hasOnly(['id', 'x', 'y', 'w', 'h', 'dataUrl'])
+          && data.images[0].dataUrl is string && data.images[0].dataUrl.size() <= 180000
+        ))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     // 4. Collection Match Blocks
     match /publicProfiles/{userId} {
       allow get: if isValidId(userId) && isVerifiedUser();
@@ -563,6 +614,95 @@ service cloud.firestore {
           || (isVerifiedUser() && isNotSanctioned() && existing().uid == request.auth.uid)
         );
     }
+
+    match /studentNotes/{noteId} {
+      allow get: if isValidId(noteId)
+        && (isAdmin() || (isVerifiedUser() && existing().ownerUid == request.auth.uid));
+      allow list: if isAdmin()
+        || (isVerifiedUser() && resource.data.ownerUid == request.auth.uid);
+
+      allow create: if isValidId(noteId)
+        && isValidStudentNote(incoming())
+        && isVerifiedUser()
+        && isNotSanctioned()
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(noteId)
+        && isValidStudentNote(incoming())
+        && isOwner(existing().ownerUid)
+        && isNotSanctioned()
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().subject == existing().subject
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'ownerName', 'pageCount', 'updatedAt'
+        ]);
+
+      allow delete: if isValidId(noteId)
+        && (
+          isAdmin()
+          || (isVerifiedUser() && isNotSanctioned() && existing().ownerUid == request.auth.uid)
+        );
+
+      match /pages/{pageId} {
+        allow get: if isValidId(noteId) && isValidId(pageId)
+          && (
+            isAdmin()
+            || (
+              isVerifiedUser()
+              && exists(/databases/$(database)/documents/studentNotes/$(noteId))
+              && get(/databases/$(database)/documents/studentNotes/$(noteId)).data.ownerUid == request.auth.uid
+            )
+          );
+
+        allow list: if isValidId(noteId)
+          && (
+            isAdmin()
+            || (
+              isVerifiedUser()
+              && exists(/databases/$(database)/documents/studentNotes/$(noteId))
+              && get(/databases/$(database)/documents/studentNotes/$(noteId)).data.ownerUid == request.auth.uid
+            )
+          );
+
+        allow create: if isValidId(noteId) && isValidId(pageId)
+          && isValidStudentNotePage(incoming())
+          && isVerifiedUser()
+          && isNotSanctioned()
+          && exists(/databases/$(database)/documents/studentNotes/$(noteId))
+          && get(/databases/$(database)/documents/studentNotes/$(noteId)).data.ownerUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+
+        allow update: if isValidId(noteId) && isValidId(pageId)
+          && isValidStudentNotePage(incoming())
+          && isVerifiedUser()
+          && isNotSanctioned()
+          && exists(/databases/$(database)/documents/studentNotes/$(noteId))
+          && get(/databases/$(database)/documents/studentNotes/$(noteId)).data.ownerUid == request.auth.uid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'pageNumber', 'title', 'template', 'aspectRatio',
+            'backgroundDataUrl', 'strokes', 'textBoxes', 'images', 'updatedAt'
+          ]);
+
+        allow delete: if isValidId(noteId) && isValidId(pageId)
+          && (
+            isAdmin()
+            || (
+              isVerifiedUser()
+              && isNotSanctioned()
+              && exists(/databases/$(database)/documents/studentNotes/$(noteId))
+              && get(/databases/$(database)/documents/studentNotes/$(noteId)).data.ownerUid == request.auth.uid
+            )
+          );
+      }
+    }
   }
 }
+
 

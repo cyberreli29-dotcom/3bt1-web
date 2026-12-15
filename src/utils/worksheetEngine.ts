@@ -192,9 +192,33 @@ export function computeStrokeWidthPx(
   return Math.max(1.2, basePx * factor);
 }
 
+function distPointToSegmentSq(
+  px: number,
+  py: number,
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number
+): number {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const lenSq = dx * dx + dy * dy;
+  if (lenSq <= 1e-12) {
+    const ex = px - ax;
+    const ey = py - ay;
+    return ex * ex + ey * ey;
+  }
+  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / lenSq));
+  const projX = ax + t * dx;
+  const projY = ay + t * dy;
+  const rx = px - projX;
+  const ry = py - projY;
+  return rx * rx + ry * ry;
+}
+
 /**
- * Returns true if any point of `stroke` comes within normalized distance `radius`
- * of `(normX, normY)` — used for instant stroke-level eraser on stylus & touch.
+ * Returns true if any segment or vertex of `stroke` comes within normalized distance `radius`
+ * of `(normX, normY)`.
  */
 export function doesEraserHitStroke(
   stroke: WorksheetStroke,
@@ -203,15 +227,205 @@ export function doesEraserHitStroke(
   radiusNormalized = 0.022
 ): boolean {
   const r2 = radiusNormalized * radiusNormalized;
-  for (let i = 0; i < stroke.points.length; i++) {
-    const pt = stroke.points[i];
-    const dx = pt.x - normX;
-    const dy = pt.y - normY;
-    if (dx * dx + dy * dy <= r2) {
+  const pts = stroke.points;
+  if (pts.length === 0) return false;
+
+  if (stroke.shape === 'rect' && pts.length >= 2) {
+    const a = pts[0];
+    const b = pts[pts.length - 1];
+    const minX = Math.min(a.x, b.x);
+    const maxX = Math.max(a.x, b.x);
+    const minY = Math.min(a.y, b.y);
+    const maxY = Math.max(a.y, b.y);
+    return (
+      distPointToSegmentSq(normX, normY, minX, minY, maxX, minY) <= r2 ||
+      distPointToSegmentSq(normX, normY, maxX, minY, maxX, maxY) <= r2 ||
+      distPointToSegmentSq(normX, normY, maxX, maxY, minX, maxY) <= r2 ||
+      distPointToSegmentSq(normX, normY, minX, maxY, minX, minY) <= r2
+    );
+  }
+
+  if (stroke.shape === 'circle' && pts.length >= 2) {
+    const a = pts[0];
+    const b = pts[pts.length - 1];
+    const cx = (a.x + b.x) / 2;
+    const cy = (a.y + b.y) / 2;
+    const rx = Math.max(0.002, Math.abs(b.x - a.x) / 2);
+    const ry = Math.max(0.002, Math.abs(b.y - a.y) / 2);
+    const nx = (normX - cx) / rx;
+    const ny = (normY - cy) / ry;
+    const d = Math.hypot(nx, ny);
+    const tol = radiusNormalized / Math.min(rx, ry);
+    return Math.abs(d - 1) <= tol;
+  }
+
+  if (pts.length === 1) {
+    const dx = pts[0].x - normX;
+    const dy = pts[0].y - normY;
+    return dx * dx + dy * dy <= r2;
+  }
+
+  for (let i = 1; i < pts.length; i++) {
+    if (
+      distPointToSegmentSq(
+        normX,
+        normY,
+        pts[i - 1].x,
+        pts[i - 1].y,
+        pts[i].x,
+        pts[i].y
+      ) <= r2
+    ) {
       return true;
     }
   }
   return false;
+}
+
+/**
+ * Splits a freehand stroke into 0, 1, or multiple sub-strokes by erasing ONLY the
+ * points/segments touched inside the circular eraser `(normX, normY, radiusNormalized)`.
+ * Shape strokes (`line`, `arrow`, `rect`, `circle`) are removed as a unit if touched.
+ */
+export function eraseStrokePartial(
+  stroke: WorksheetStroke,
+  normX: number,
+  normY: number,
+  radiusNormalized = 0.022
+): WorksheetStroke[] {
+  const pts = stroke.points;
+  if (pts.length === 0) return [];
+
+  if (!doesEraserHitStroke(stroke, normX, normY, radiusNormalized)) {
+    return [stroke];
+  }
+
+  if (stroke.shape && stroke.shape !== 'freehand') {
+    return [];
+  }
+
+  if (pts.length === 1) {
+    const dx = pts[0].x - normX;
+    const dy = pts[0].y - normY;
+    return dx * dx + dy * dy <= radiusNormalized * radiusNormalized ? [] : [stroke];
+  }
+
+  const r2 = radiusNormalized * radiusNormalized;
+  const maxSegStep = Math.max(0.0025, radiusNormalized * 0.35);
+
+  // Resample long segments locally so fast pen sweeps split accurately right at the eraser edge
+  const dense: WorksheetStrokePoint[] = [pts[0]];
+  for (let i = 1; i < pts.length; i++) {
+    const a = pts[i - 1];
+    const b = pts[i];
+    const dist = Math.hypot(b.x - a.x, b.y - a.y);
+    if (dist > maxSegStep) {
+      const steps = Math.min(48, Math.ceil(dist / maxSegStep));
+      for (let s = 1; s < steps; s++) {
+        const t = s / steps;
+        dense.push({
+          x: a.x + (b.x - a.x) * t,
+          y: a.y + (b.y - a.y) * t,
+          p: a.p + (b.p - a.p) * t,
+        });
+      }
+    }
+    dense.push(b);
+  }
+
+  const segments: WorksheetStrokePoint[][] = [];
+  let current: WorksheetStrokePoint[] = [];
+
+  for (let i = 0; i < dense.length; i++) {
+    const pt = dense[i];
+    const dx = pt.x - normX;
+    const dy = pt.y - normY;
+    const inside = dx * dx + dy * dy <= r2;
+    if (inside) {
+      if (current.length >= 2) {
+        segments.push(current);
+      }
+      current = [];
+    } else {
+      current.push(pt);
+    }
+  }
+  if (current.length >= 2) {
+    segments.push(current);
+  }
+
+  if (segments.length === 0) return [];
+  if (segments.length === 1) {
+    return [
+      {
+        ...stroke,
+        points: segments[0],
+      },
+    ];
+  }
+
+  return segments.map((segPts, idx) => ({
+    ...stroke,
+    id: `${stroke.id}_e${idx}`,
+    points: segPts,
+  }));
+}
+
+/**
+ * Applies either `'spot'` (partial) or `'stroke'` (whole-stroke) erasing along a pointer
+ * segment from `fromPt` to `toPt` so rapid eraser drags leave zero missed islands.
+ */
+export function applyEraserToStrokes(
+  strokes: readonly WorksheetStroke[],
+  fromPt: { x: number; y: number },
+  toPt: { x: number; y: number },
+  radiusNormalized = 0.022,
+  mode: 'spot' | 'stroke' = 'spot'
+): { strokes: WorksheetStroke[]; changed: boolean } {
+  if (strokes.length === 0) {
+    return { strokes: [], changed: false };
+  }
+
+  const dist = Math.hypot(toPt.x - fromPt.x, toPt.y - fromPt.y);
+  const stepDist = Math.max(0.004, radiusNormalized * 0.45);
+  const steps = Math.max(1, Math.min(32, Math.ceil(dist / stepDist)));
+
+  let working = strokes as WorksheetStroke[];
+  let changed = false;
+
+  for (let s = 0; s <= steps; s++) {
+    const t = steps === 0 ? 1 : s / steps;
+    const px = fromPt.x + (toPt.x - fromPt.x) * t;
+    const py = fromPt.y + (toPt.y - fromPt.y) * t;
+
+    if (mode === 'stroke') {
+      const next = working.filter((st) => !doesEraserHitStroke(st, px, py, radiusNormalized));
+      if (next.length !== working.length) {
+        changed = true;
+        working = next;
+      }
+    } else {
+      const next: WorksheetStroke[] = [];
+      let stepChanged = false;
+      for (const st of working) {
+        const split = eraseStrokePartial(st, px, py, radiusNormalized);
+        if (split.length !== 1 || split[0] !== st) {
+          stepChanged = true;
+        }
+        for (const piece of split) {
+          next.push(piece);
+        }
+      }
+      if (stepChanged) {
+        changed = true;
+        working = next;
+      }
+    }
+
+    if (working.length === 0) break;
+  }
+
+  return { strokes: changed ? working : (strokes as WorksheetStroke[]), changed };
 }
 
 /**
