@@ -7,10 +7,9 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import express, { type Request, type Response } from 'express';
+import express, { type NextFunction, type Request, type Response } from 'express';
 import { getApp, getApps, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
-import { createServer as createViteServer } from 'vite';
 import {
   ALLOWED_AUDIO_EXTENSIONS,
   MAX_AUDIO_SIZE_BYTES,
@@ -43,7 +42,7 @@ import {
   normalizeTeacherSubject,
   resolveTeacherEmailForLogin,
   sanitizeTeacherDirectory,
-  verifyTeacherPasscode,
+  verifyTeacherPasscodeAsync,
   verifyTeacherSessionToken,
 } from './server/teacherPolicy.ts';
 
@@ -353,23 +352,32 @@ async function writeMaterialManifest(items: AdminMaterialItem[]): Promise<void> 
   );
 }
 
+let teacherDirectoryCache: TeacherDirectoryMap | null = null;
+
 async function readTeacherDirectory(): Promise<TeacherDirectoryMap> {
+  if (teacherDirectoryCache) {
+    return teacherDirectoryCache;
+  }
   await fsp.mkdir(TEACHER_DATA_DIR, { recursive: true });
   try {
     const raw = await fsp.readFile(TEACHER_DIRECTORY_PATH, 'utf8');
-    return sanitizeTeacherDirectory(JSON.parse(raw));
+    teacherDirectoryCache = sanitizeTeacherDirectory(JSON.parse(raw));
   } catch {
-    return {};
+    teacherDirectoryCache = {};
   }
+  return teacherDirectoryCache;
 }
 
-async function writeTeacherDirectory(dir: TeacherDirectoryMap): Promise<void> {
+async function writeTeacherDirectory(dir: TeacherDirectoryMap): Promise<TeacherDirectoryMap> {
+  const sanitized = sanitizeTeacherDirectory(dir);
+  teacherDirectoryCache = sanitized;
   await fsp.mkdir(TEACHER_DATA_DIR, { recursive: true });
   await fsp.writeFile(
     TEACHER_DIRECTORY_PATH,
-    JSON.stringify(sanitizeTeacherDirectory(dir), null, 2),
+    JSON.stringify(sanitized, null, 2),
     'utf8'
   );
+  return sanitized;
 }
 
 function sendAuthOrServerError(res: Response, error: unknown, fallbackMessage: string): void {
@@ -447,74 +455,86 @@ async function startServer(): Promise<void> {
     res.json({ audio });
   });
 
+  app.get('/api/health', (_req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ ok: true });
+  });
+
   // Teacher email bindings directory (masked for unauthenticated visitors, full for authenticated Admins/Teachers) & password-verified login
   app.get('/api/teacher/directory', async (req: Request, res: Response) => {
-    res.setHeader('Cache-Control', 'no-store');
-    const subjects = await readTeacherDirectory();
-    let isAuthorized = false;
-    if (req.headers.authorization) {
-      try {
-        await verifyAdminRequest(req);
-        isAuthorized = true;
-      } catch {
-        isAuthorized = false;
+    try {
+      res.setHeader('Cache-Control', 'no-store');
+      const subjects = await readTeacherDirectory();
+      let isAuthorized = false;
+      if (req.headers.authorization) {
+        try {
+          await verifyAdminRequest(req);
+          isAuthorized = true;
+        } catch {
+          isAuthorized = false;
+        }
       }
+      res.json({
+        subjects: isAuthorized ? subjects : maskTeacherDirectory(subjects),
+      });
+    } catch (error) {
+      sendAuthOrServerError(res, error, 'Lehrer-Verzeichnis konnte nicht geladen werden.');
     }
-    res.json({
-      subjects: isAuthorized ? subjects : maskTeacherDirectory(subjects),
-    });
   });
 
   app.post(
     '/api/teacher/login',
     express.json({ limit: '16kb' }),
     async (req: Request, res: Response) => {
-      const subject = normalizeTeacherSubject(req.body?.subject);
-      if (!subject) {
-        res.status(400).json({ error: 'Bitte wähle ein gültiges Unterrichtsfach aus.' });
-        return;
-      }
+      try {
+        const subject = normalizeTeacherSubject(req.body?.subject);
+        if (!subject) {
+          res.status(400).json({ error: 'Bitte wähle ein gültiges Unterrichtsfach aus.' });
+          return;
+        }
 
-      const teacherName = verifyTeacherPasscode(
-        subject,
-        req.body?.password,
-        process.env.TEACHER_PASSCODES_JSON
-      );
-      if (!teacherName) {
-        res.status(401).json({
-          error: 'Das Lehrer-Passwort stimmt für dieses Fach nicht.',
-        });
-        return;
-      }
-
-      const directory = await readTeacherDirectory();
-      const emailCheck = resolveTeacherEmailForLogin(
-        directory,
-        subject,
-        req.body?.email,
-        req.body?.useSiblingEmail === true
-      );
-      if (!emailCheck.ok) {
-        res.status(400).json({ error: emailCheck.error });
-        return;
-      }
-
-      const nextDirectory: TeacherDirectoryMap = {
-        ...directory,
-        [subject]: {
+        const teacherName = await verifyTeacherPasscodeAsync(
           subject,
-          email: emailCheck.email,
-          teacherName,
-          updatedAtIso: new Date().toISOString(),
-        },
-      };
-      await writeTeacherDirectory(nextDirectory);
+          req.body?.password,
+          process.env.TEACHER_PASSCODES_JSON
+        );
+        if (!teacherName) {
+          res.status(401).json({
+            error: 'Das Lehrer-Passwort stimmt für dieses Fach nicht.',
+          });
+          return;
+        }
 
-      const { token, session } = mintTeacherSessionToken(
-        { subject, teacherName, email: emailCheck.email },
-        TEACHER_SESSION_SECRET
-      );
-      res.json({ token, session, directory: nextDirectory });
+        const directory = await readTeacherDirectory();
+        const emailCheck = resolveTeacherEmailForLogin(
+          directory,
+          subject,
+          req.body?.email,
+          req.body?.useSiblingEmail === true
+        );
+        if (!emailCheck.ok) {
+          res.status(400).json({ error: emailCheck.error });
+          return;
+        }
+
+        const nextDirectory = await writeTeacherDirectory({
+          ...directory,
+          [subject]: {
+            subject,
+            email: emailCheck.email,
+            teacherName,
+            updatedAtIso: new Date().toISOString(),
+          },
+        });
+
+        const { token, session } = mintTeacherSessionToken(
+          { subject, teacherName, email: emailCheck.email },
+          TEACHER_SESSION_SECRET
+        );
+        res.json({ token, session, directory: nextDirectory });
+      } catch (error) {
+        sendAuthOrServerError(res, error, 'Lehrer-Anmeldung fehlgeschlagen.');
+      }
     }
   );
 
@@ -1186,9 +1206,18 @@ async function startServer(): Promise<void> {
     }
   });
 
+  app.use((err: unknown, req: Request, res: Response, next: NextFunction) => {
+    if (req.path.startsWith('/api/')) {
+      sendAuthOrServerError(res, err, 'Serverfehler bei der Anfrage.');
+      return;
+    }
+    next(err);
+  });
+
   const httpServer = http.createServer(app);
 
   if (process.env.NODE_ENV !== 'production') {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: {
         middlewareMode: true,

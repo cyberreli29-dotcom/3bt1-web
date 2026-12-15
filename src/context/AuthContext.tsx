@@ -107,6 +107,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const registeringRef = useRef(false);
   const earlyAccessRef = useRef(false);
   const teacherSessionRef = useRef<TeacherSessionInfo | null>(null);
+  const directoryFetchRef = useRef<Promise<TeacherDirectoryMap> | null>(null);
 
   useEffect(() => {
     profileRef.current = profile;
@@ -306,21 +307,36 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const fetchTeacherDirectory = useCallback(async (): Promise<TeacherDirectoryMap> => {
-    try {
-      const token = await getAdminBearerToken();
-      const res = await fetch('/api/teacher/directory', {
-        cache: 'no-store',
-        ...(token ? { headers: { Authorization: `Bearer ${token}` } } : {}),
-      });
-      const ct = res.headers.get('content-type') || '';
-      if (!res.ok || !ct.toLowerCase().includes('application/json')) {
-        return {};
-      }
-      const data = (await res.json()) as { subjects?: TeacherDirectoryMap };
-      return data.subjects || {};
-    } catch {
-      return {};
+    if (directoryFetchRef.current) {
+      return directoryFetchRef.current;
     }
+
+    const requestPromise = (async () => {
+      const controller = new AbortController();
+      const timeoutId = window.setTimeout(() => controller.abort(), 3000);
+      try {
+        const token = await getAdminBearerToken();
+        const res = await fetch('/api/teacher/directory', {
+          cache: 'no-store',
+          ...(token ? { headers: { Authorization: `Bearer ${token}` } } : {}),
+          signal: controller.signal,
+        });
+        const ct = res.headers.get('content-type') || '';
+        if (!res.ok || !ct.toLowerCase().includes('application/json')) {
+          return {};
+        }
+        const data = (await res.json()) as { subjects?: TeacherDirectoryMap };
+        return data.subjects || {};
+      } catch {
+        return {};
+      } finally {
+        window.clearTimeout(timeoutId);
+        directoryFetchRef.current = null;
+      }
+    })();
+
+    directoryFetchRef.current = requestPromise;
+    return requestPromise;
   }, []);
 
   const loginAsTeacher = useCallback(
@@ -330,29 +346,65 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       password: string;
       useSiblingEmail?: boolean;
     }): Promise<TeacherDirectoryMap> => {
-      const res = await fetch('/api/teacher/login', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          subject: input.subject,
-          email: input.email,
-          password: input.password,
-          useSiblingEmail: Boolean(input.useSiblingEmail),
-        }),
-      });
-      const ct = res.headers.get('content-type') || '';
-      if (!ct.toLowerCase().includes('application/json')) {
+      const attemptServerLogin = async (): Promise<
+        | {
+            kind: 'json';
+            ok: boolean;
+            data: {
+              error?: string;
+              token?: string;
+              session?: TeacherSessionInfo;
+              directory?: TeacherDirectoryMap;
+            };
+          }
+        | { kind: 'transient_retryable' }
+      > => {
+        const controller = new AbortController();
+        const timeoutId = window.setTimeout(() => controller.abort(), 4500);
+        try {
+          const res = await fetch('/api/teacher/login', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+              subject: input.subject,
+              email: input.email,
+              password: input.password,
+              useSiblingEmail: Boolean(input.useSiblingEmail),
+            }),
+            signal: controller.signal,
+          });
+          const ct = (res.headers.get('content-type') || '').toLowerCase();
+          if (ct.includes('application/json')) {
+            const data = (await res.json()) as {
+              error?: string;
+              token?: string;
+              session?: TeacherSessionInfo;
+              directory?: TeacherDirectoryMap;
+            };
+            return { kind: 'json', ok: res.ok, data };
+          }
+          return { kind: 'transient_retryable' };
+        } catch {
+          return { kind: 'transient_retryable' };
+        } finally {
+          window.clearTimeout(timeoutId);
+        }
+      };
+
+      let outcome = await attemptServerLogin();
+      if (outcome.kind === 'transient_retryable') {
+        await new Promise((resolve) => window.setTimeout(resolve, 250));
+        outcome = await attemptServerLogin();
+      }
+
+      if (outcome.kind !== 'json') {
         throw new Error('Lehrer-Login-Server ist momentan nicht erreichbar.');
       }
-      const data = (await res.json()) as {
-        error?: string;
-        token?: string;
-        session?: TeacherSessionInfo;
-        directory?: TeacherDirectoryMap;
-      };
-      if (!res.ok || !data.token || !data.session) {
+
+      const data = outcome.data;
+      if (!outcome.ok || !data.token || !data.session) {
         throw new Error(data.error || 'Lehrer-Anmeldung fehlgeschlagen.');
       }
 

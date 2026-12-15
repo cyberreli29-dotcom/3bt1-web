@@ -8,6 +8,7 @@ import {
   resolveTeacherEmailForLogin,
   sanitizeTeacherDirectory,
   verifyTeacherPasscode,
+  verifyTeacherPasscodeAsync,
   verifyTeacherSessionToken,
 } from './teacherPolicy.ts';
 
@@ -21,6 +22,13 @@ describe('teacherPolicy (Lehrer-Zugang)', () => {
     assert.equal(verifyTeacherPasscode('mathematik', 'Moro'), 'Moro');
     assert.equal(verifyTeacherPasscode('physik', 'Moro'), 'Moro');
     assert.equal(verifyTeacherPasscode('englisch', 'Yamal'), 'Yamal');
+  });
+
+  it('verifies teacher passwords asynchronously without blocking', async () => {
+    assert.equal(await verifyTeacherPasscodeAsync('anatomie', 'Thialer'), 'Thialer');
+    assert.equal(await verifyTeacherPasscodeAsync('biologie', 'Schaffler'), 'Schaffler');
+    assert.equal(await verifyTeacherPasscodeAsync('mathematik', 'Moro'), 'Moro');
+    assert.equal(await verifyTeacherPasscodeAsync('anatomie', 'Huber'), null);
   });
 
   it('rejects wrong subject-password combinations and invalid inputs', () => {

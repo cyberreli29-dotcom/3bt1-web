@@ -149,6 +149,50 @@ function safeEqualStrings(a: string, b: string): boolean {
   return crypto.timingSafeEqual(bufA, bufB);
 }
 
+const scryptAsync = (
+  password: string,
+  salt: string,
+  keylen: number
+): Promise<Buffer> =>
+  new Promise((resolve, reject) => {
+    crypto.scrypt(password, salt, keylen, (err, derivedKey) => {
+      if (err) reject(err);
+      else resolve(derivedKey);
+    });
+  });
+
+function checkEnvOverridePasscode(
+  subject: TeacherSubjectId,
+  normalizedPassword: string,
+  envOverrideJson?: string
+): { handled: boolean; teacherName: string | null } {
+  if (!envOverrideJson || !envOverrideJson.trim()) {
+    return { handled: false, teacherName: null };
+  }
+  try {
+    const parsed = JSON.parse(envOverrideJson) as Record<string, string | string[]>;
+    const custom = parsed[subject];
+    const candidates = Array.isArray(custom)
+      ? custom
+      : typeof custom === 'string'
+      ? [custom]
+      : [];
+    if (candidates.length === 0) {
+      return { handled: false, teacherName: null };
+    }
+    for (const candidate of candidates) {
+      if (typeof candidate !== 'string' || !candidate.trim()) continue;
+      if (safeEqualStrings(normalizedPassword, candidate.trim().toLowerCase())) {
+        return { handled: true, teacherName: candidate.trim() };
+      }
+    }
+    return { handled: true, teacherName: null };
+  } catch {
+    // Ignore malformed override JSON and fall back safely to default hashes
+    return { handled: false, teacherName: null };
+  }
+}
+
 export function verifyTeacherPasscode(
   subject: TeacherSubjectId,
   rawPassword: unknown,
@@ -159,32 +203,40 @@ export function verifyTeacherPasscode(
   if (!trimmed || trimmed.length > 80) return null;
   const normalized = trimmed.toLowerCase();
 
-  if (envOverrideJson && envOverrideJson.trim()) {
-    try {
-      const parsed = JSON.parse(envOverrideJson) as Record<string, string | string[]>;
-      const custom = parsed[subject];
-      const candidates = Array.isArray(custom)
-        ? custom
-        : typeof custom === 'string'
-        ? [custom]
-        : [];
-      for (const candidate of candidates) {
-        if (typeof candidate !== 'string' || !candidate.trim()) continue;
-        if (safeEqualStrings(normalized, candidate.trim().toLowerCase())) {
-          return candidate.trim();
-        }
-      }
-      if (candidates.length > 0) {
-        return null;
-      }
-    } catch {
-      // Ignore malformed override JSON and fall back safely to default hashes
-    }
+  const override = checkEnvOverridePasscode(subject, normalized, envOverrideJson);
+  if (override.handled) {
+    return override.teacherName;
   }
 
   const list = DEFAULT_TEACHER_HASHES[subject] || [];
   for (const entry of list) {
     const derived = crypto.scryptSync(normalized, entry.saltHex, 32);
+    const expected = Buffer.from(entry.hashHex, 'hex');
+    if (derived.length === expected.length && crypto.timingSafeEqual(derived, expected)) {
+      return entry.teacherName;
+    }
+  }
+  return null;
+}
+
+export async function verifyTeacherPasscodeAsync(
+  subject: TeacherSubjectId,
+  rawPassword: unknown,
+  envOverrideJson?: string
+): Promise<string | null> {
+  if (typeof rawPassword !== 'string') return null;
+  const trimmed = rawPassword.trim();
+  if (!trimmed || trimmed.length > 80) return null;
+  const normalized = trimmed.toLowerCase();
+
+  const override = checkEnvOverridePasscode(subject, normalized, envOverrideJson);
+  if (override.handled) {
+    return override.teacherName;
+  }
+
+  const list = DEFAULT_TEACHER_HASHES[subject] || [];
+  for (const entry of list) {
+    const derived = await scryptAsync(normalized, entry.saltHex, 32);
     const expected = Buffer.from(entry.hashHex, 'hex');
     if (derived.length === expected.length && crypto.timingSafeEqual(derived, expected)) {
       return entry.teacherName;
