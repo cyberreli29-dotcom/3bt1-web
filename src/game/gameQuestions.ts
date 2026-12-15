@@ -12,7 +12,9 @@ export const GAME_UNIT_LABELS: Record<string, string> = {
   'anatomie-knochen-1': 'Anatomie · Knochen',
   'anatomie-bindegewebe-2': 'Anatomie · Bindegewebe',
   'anatomie-gefaesssystem-3': 'Anatomie · Gefäßsystem',
+  'anatomie-herz-4': 'Anatomie · Bau des Herzens',
   'physik-schwingungen-1': 'Physik · Schwingungen',
+  'mathe-trigonometrie-1': 'Mathe · Trigonometrie',
 };
 
 /**
@@ -1739,6 +1741,328 @@ export const BIO_FLY_QUESTION_BANK: Record<string, readonly CuratedGameQuestionS
         'Nur dickwandige große Arterien und Venen überschreiten die maximale Diffusionsstrecke; einschichtige Kapillaren benötigen keine eigene Wanddurchblutung.',
     },
   ],
+  'anatomie-herz-4': [
+    {
+      id: 'bf-herz-01',
+      prompt: 'Wo liegt das menschliche Herz anatomisch im Brustkorb?',
+      options: [
+        'Im Mediastinum zwischen beiden Lungenflügeln, etwa zu zwei Dritteln links der Körpermitte',
+        'Direkt hinter dem Magen links unterhalb des Zwerchfells',
+        'Vollständig rechts des Brustbeins oberhalb des Schlüsselbeins',
+        'Symmetrisch mittig unmittelbar vor der Lendenwirbelsäule',
+      ],
+      correctIndex: 0,
+      explanation:
+        'Das Herz liegt geschützt im Mittelfellraum (Mediastinum) zwischen den Lungenflügeln; die Herzspitze zeigt schräg nach vorne unten links.',
+    },
+    {
+      id: 'bf-herz-02',
+      prompt: 'Wie heißen die vier Schutz- und Wandschichten des Herzens von innen nach außen?',
+      options: [
+        'Endokard → Myokard → Epikard → Perikard',
+        'Perikard → Epikard → Myokard → Endokard',
+        'Endothel → Media → Intima → Adventitia',
+        'Myokard → Endokard → Perikard → Septum',
+      ],
+      correctIndex: 0,
+      explanation:
+        'Innen kleidet das Endokard die Höhlen aus, darüber liegt der kräftige Herzmuskel (Myokard), außen das Epikard und herum der Herzbeutel (Perikard).',
+    },
+    {
+      id: 'bf-herz-03',
+      prompt: 'Welche Herzwandschicht kleidet die Herzhöhlen glatt aus und bildet zugleich die Herzklappen?',
+      options: ['Endokard', 'Myokard', 'Epikard', 'Perikard'],
+      correctIndex: 0,
+      explanation:
+        'Das Endokard ist eine spiegelglatte Innenhaut und verhindert Blutgerinnsel; seine Einfaltungen bilden alle vier Herzklappen.',
+    },
+    {
+      id: 'bf-herz-04',
+      prompt: 'Warum ist das Myokard der linken Herzkammer rund dreimal dicker als das der rechten Herzkammer?',
+      options: [
+        'Weil die linke Kammer gegen den hohen Widerstand des großen Körperkreislaufs pumpt',
+        'Weil durch die linke Kammer pro Minute dreimal mehr Blut fließt als durch die rechte',
+        'Weil die linke Kammer ausschließlich venöses Blut ansaugen muss',
+        'Weil das rechte Herz nur aus dünnem Vorhofgewebe besteht',
+      ],
+      correctIndex: 0,
+      explanation:
+        'Beide Kammern fördern dasselbe Schlagvolumen, doch der Körperkreislauf benötigt ca. 120–125 mmHg statt ~25–32 mmHg im Lungenkreislauf.',
+    },
+    {
+      id: 'bf-herz-05',
+      prompt: 'Welche lateinischen Fachbegriffe bezeichnen exakt rechten Vorhof und rechte Herzkammer?',
+      options: [
+        'Atrium dextrum und Ventriculus dexter',
+        'Atrium sinistrum und Ventriculus sinister',
+        'Atrium dextrum und Ventriculus sinister',
+        'Septum dextrum und Apex cordis',
+      ],
+      correctIndex: 0,
+      explanation:
+        'Atrium = Vorhof, Ventriculus = Herzkammer; dexter/dextrum = rechts, sinister/sinistrum = links.',
+    },
+    {
+      id: 'bf-herz-06',
+      prompt: 'Worauf muss man beim Betrachten einer klassischen anatomischen Herzabbildung von vorn achten?',
+      options: [
+        'Aus Patientensicht liegt das rechte Herz auf der linken Bildseite und das linke Herz auf der rechten Bildseite',
+        'Das rechte Herz liegt immer oben und das linke immer unten',
+        'Aus Patientensicht liegt das rechte Herz rechts im Bild',
+        'Vorhöfe und Kammern werden in Zeichnungen spiegelverkehrt übereinander dargestellt',
+      ],
+      correctIndex: 0,
+      explanation:
+        'Anatomische Darstellungen folgen der Patientensicht: Was im Bild links gezeichnet ist, gehört zur rechten Körperhälfte.',
+    },
+    {
+      id: 'bf-herz-07',
+      prompt: 'Welche Aufgabe hat die muskulöse Herzscheidewand (Septum)?',
+      options: [
+        'Sie trennt sauerstoffarmes Blut der rechten Hälfte dicht vom sauerstoffreichen Blut der linken Hälfte',
+        'Sie leitet Blut direkt vom rechten Vorhof in den linken Vorhof weiter',
+        'Sie verankert die Sehnenfäden der Aortenklappe in der Herzwand',
+        'Sie sammelt das venöse Blut aus den Herzkranzgefäßen',
+      ],
+      correctIndex: 0,
+      explanation:
+        'Das Septum sorgt dafür, dass sich venöses O₂-armes Blut (rechts) und arterielles O₂-reiches Blut (links) beim erwachsenen Menschen nicht mischen.',
+    },
+    {
+      id: 'bf-herz-08',
+      prompt: 'Welche zwei großen Gefäße münden mit sauerstoffarmem Blut direkt in den rechten Vorhof (Atrium dextrum)?',
+      options: [
+        'Vena cava superior und Vena cava inferior (obere und untere Hohlvene)',
+        'Rechte und linke Pulmonalvene',
+        'Aorta und Aortenbogen',
+        'Rechte und linke Pulmonalarterie',
+      ],
+      correctIndex: 0,
+      explanation:
+        'Obere und untere Hohlvene sammeln das verbrauchte Blut aus dem großen Körperkreislauf und leiten es in den rechten Vorhof (zusätzlich mündet dort der Sinus coronarius).',
+    },
+    {
+      id: 'bf-herz-09',
+      prompt: 'Welchen Sauerstoffgehalt führt das Blut in den Pulmonalarterien bzw. den Pulmonalvenen?',
+      options: [
+        'Pulmonalarterien führen O₂-armes Blut zur Lunge; Pulmonalvenen führen O₂-reiches Blut zurück zum Herzen',
+        'Pulmonalarterien führen O₂-reiches Blut zur Lunge; Pulmonalvenen O₂-armes zurück',
+        'Beide Gefäßgruppen führen ausschließlich sauerstoffreiches Blut',
+        'Beide Gefäßgruppen führen ausschließlich sauerstoffarmes Blut',
+      ],
+      correctIndex: 0,
+      explanation:
+        'Arterien führen vom Herzen weg (zur Lunge = noch O₂-arm); Venen führen zum Herzen hin (aus der Lunge = frisch mit O₂ beladen).',
+    },
+    {
+      id: 'bf-herz-10',
+      prompt: 'Welche Gefäßgruppen zweigen oben aus dem Aortenbogen ab, bevor sich das Hauptgefäß als Bauchaorta fortsetzt?',
+      options: [
+        'Die Kopf-Halsarterien und die Arterien zur oberen Extremität (Arme)',
+        'Die obere und untere Hohlvene',
+        'Die vier Lungenvenen aus dem linken Lungenflügel',
+        'Die große und die mittlere Herzvene',
+      ],
+      correctIndex: 0,
+      explanation:
+        'Direkt oben am Aortenbogen entspringen die Versorgungsäste für Kopf, Hals und Arme; danach steigt die Aorta nach unten als Brust- und Bauchaorta ab.',
+    },
+    {
+      id: 'bf-herz-11',
+      prompt: 'Welche Herzklappe befindet sich zwischen rechtem Vorhof und rechter Herzkammer?',
+      options: [
+        'Trikuspidalklappe (Segelklappe mit 3 Segeln)',
+        'Mitralklappe / Bikuspidalklappe (2 Segel)',
+        'Aortenklappe (Taschenklappe)',
+        'Pulmonalklappe (Taschenklappe)',
+      ],
+      correctIndex: 0,
+      explanation:
+        'Rechts zwischen Atrium dextrum und Ventriculus dexter sitzt die dreizipflige Trikuspidalklappe.',
+    },
+    {
+      id: 'bf-herz-12',
+      prompt: 'Wie lautet der alternative anatomische Name der linken Segelklappe neben „Mitralklappe“?',
+      options: [
+        'Bikuspidalklappe (2 Segel)',
+        'Trikuspidalklappe (3 Segel)',
+        'Semilunarklappe (Taschenklappe)',
+        'Sinusklappe',
+      ],
+      correctIndex: 0,
+      explanation:
+        'Die linke AV-Klappe hat genau zwei Segel („bi“ = zwei) und erinnert an eine Bischofsmütze (Mitra) — daher Mitral- bzw. Bikuspidalklappe.',
+    },
+    {
+      id: 'bf-herz-13',
+      prompt: 'Welche beiden Herzklappen gehören zur Gruppe der Taschenklappen?',
+      options: [
+        'Pulmonalklappe und Aortenklappe',
+        'Trikuspidalklappe und Mitralklappe',
+        'Trikuspidalklappe und Aortenklappe',
+        'Mitralklappe und Pulmonalklappe',
+      ],
+      correctIndex: 0,
+      explanation:
+        'Die beiden Ausflussklappen der Kammern (Pulmonal- und Aortenklappe) besitzen je drei halbmondförmige Taschen ohne Sehnenfäden.',
+    },
+    {
+      id: 'bf-herz-14',
+      prompt: 'Welche Aufgabe erfüllen Sehnenfäden (Chordae tendineae) und Papillarmuskeln an den Segelklappen?',
+      options: [
+        'Sie spannen bei Kammersystole an und verhindern ein Umschlagen der Klappensegel in den Vorhof',
+        'Sie drücken die Taschenklappen während der Entspannungsphase aktiv auf',
+        'Sie erzeugen den elektrischen Takt des Sinusknotens',
+        'Sie versorgen die Herzwand direkt mit Sauerstoff',
+      ],
+      correctIndex: 0,
+      explanation:
+        'Bei geschlossener Segelklappe halten straffe Sehnenfäden und kontrahierte Papillarmuskeln die Segel gegen den hohen Kammerdruck dicht verschlossen.',
+    },
+    {
+      id: 'bf-herz-15',
+      prompt: 'In welchem Zustand befinden sich die Sehnenfäden einer geöffneten Segelklappe während der Füllungsphase?',
+      options: [
+        'Erschlafft bzw. entspannt',
+        'Maximal angespannt und gestrafft',
+        'In die Lungenarterie eingeklappt',
+        'Fest mit den Taschenklappen verhakt',
+      ],
+      correctIndex: 0,
+      explanation:
+        'Solange das Blut in die entspannte Kammer einströmt, hängen die Segel nach unten und Sehnenfäden sowie Papillarmuskel sind entspannt.',
+    },
+    {
+      id: 'bf-herz-16',
+      prompt: 'Welche Reihenfolge beschreibt den korrekten Blutfluss durch das rechte Herz in Richtung Lunge?',
+      options: [
+        'Hohlvenen → Rechter Vorhof → Trikuspidalklappe → Rechte Kammer → Pulmonalklappe → Pulmonalarterien',
+        'Pulmonalvenen → Rechter Vorhof → Mitralklappe → Rechte Kammer → Aortenklappe → Aorta',
+        'Hohlvenen → Rechte Kammer → Pulmonalklappe → Rechter Vorhof → Trikuspidalklappe → Lunge',
+        'Aorta → Rechter Vorhof → Aortenklappe → Rechte Kammer → Trikuspidalklappe → Pulmonalvene',
+      ],
+      correctIndex: 0,
+      explanation:
+        'Das venöse Körperblut passiert zuerst Trikuspidalklappe, dann rechte Kammer und schließlich über die Pulmonalklappe die Lungenarterien.',
+    },
+    {
+      id: 'bf-herz-17',
+      prompt: 'Wie unterscheiden sich die Kreislaufsysteme von Gliederfüßern/Weichtieren und Fischen vom menschlichen Kreislauf?',
+      options: [
+        'Gliederfüßer haben einen offenen Kreislauf (Hämolymphe); Fische einen einfachen Kreislauf über Kiemen',
+        'Gliederfüßer haben zwei völlig getrennte Herzkammern; Fische ein offenes Gefäßsystem',
+        'Fische pumpen Blut getrennt in zwei unabhängigen Kreisläufen durch zwei Lungenflügel',
+        'Reptilien, Fische und Säugetiere besitzen alle denselben einfachen Kreislauf',
+      ],
+      correctIndex: 0,
+      explanation:
+        'Gliederfüßer/Weichtiere nutzen Hämolymphe im offenen Kreislauf, Fische einen einfachen Kiemenkreislauf, Reptilien zwei Kreisläufe mit unvollständiger Trennung.',
+    },
+    {
+      id: 'bf-herz-18',
+      prompt: 'Welche beiden Teilphasen bilden zusammen die Systole des Herzzyklus?',
+      options: [
+        'Anspannungsphase und Austreibungsphase',
+        'Entspannungsphase und Füllungsphase',
+        'Vorhofpause und Erregungsrückbildung',
+        'Füllungsphase und Anspannungsphase',
+      ],
+      correctIndex: 0,
+      explanation:
+        'In der Systole spannt sich das Myokard an (alle Klappen noch zu), bis die Taschenklappen öffnen und das Blut ausgetrieben wird.',
+    },
+    {
+      id: 'bf-herz-19',
+      prompt: 'Welche Herzklappen sind während der Austreibungsphase geöffnet und welche geschlossen?',
+      options: [
+        'Pulmonal- und Aortenklappe sind geöffnet; Trikuspidal- und Mitralklappe sind geschlossen',
+        'Trikuspidal- und Mitralklappe sind geöffnet; Pulmonal- und Aortenklappe sind geschlossen',
+        'Alle vier Herzklappen stehen gleichzeitig weit offen',
+        'Alle vier Herzklappen bleiben während des gesamten Auswurfs geschlossen',
+      ],
+      correctIndex: 0,
+      explanation:
+        'Während des Blutauswurfs öffnen nur die Taschenklappen in die großen Schlagadern, während geschlossene Segelklappen den Rückfluss in die Vorhöfe sperren.',
+    },
+    {
+      id: 'bf-herz-20',
+      prompt: 'Welche charakteristischen Druckwerte (in mmHg) herrschen während eines Herzzyklus in der Aorta vs. linken Kammer?',
+      options: [
+        'Aorta ~80–120 mmHg (Windkessel) · Linke Kammer ~2–125 mmHg',
+        'Aorta ~0–12 mmHg · Linke Kammer ~80–200 mmHg',
+        'Beide fallen in der Diastole stets gemeinsam auf exakt 0 mmHg',
+        'Aorta ~25–32 mmHg · Linke Kammer dauerhaft konstant bei 10 mmHg',
+      ],
+      correctIndex: 0,
+      explanation:
+        'Durch geschlossene Aortenklappe und elastische Aortenwand bleibt der Aortendruck diastolisch bei ~80 mmHg, während der linke Ventrikel auf ~2–5 mmHg abfällt.',
+    },
+    {
+      id: 'bf-herz-21',
+      prompt: 'Welcher Abschnitt bildet den primären natürlichen Schrittmacher (Taktgeber) im gesunden Herzen?',
+      options: [
+        'Der Sinusknoten in der Wand des rechten Vorhofs',
+        'Das His-Bündel im Kammerseptum',
+        'Die Purkinje-Fasern an der Herzspitze',
+        'Der Koronarvenensinus auf der Rückseite',
+      ],
+      correctIndex: 0,
+      explanation:
+        'Spezialisierte Zellen im Sinusknoten depolarisieren spontan am schnellsten und geben damit den regulären Herzschlag vor.',
+    },
+    {
+      id: 'bf-herz-22',
+      prompt: 'Wie verläuft die elektrische Erregungsleitung des Herzens in der richtigen Reihenfolge?',
+      options: [
+        'Sinusknoten → AV-Knoten → His-Bündel → rechter & linker Kammerschenkel → Purkinje-Fasern',
+        'AV-Knoten → Sinusknoten → Purkinje-Fasern → His-Bündel → Kammerschenkel',
+        'His-Bündel → Sinusknoten → linker Vorhof → Kammerschenkel → AV-Knoten',
+        'Purkinje-Fasern → Kammerschenkel → AV-Knoten → His-Bündel → Sinusknoten',
+      ],
+      correctIndex: 0,
+      explanation:
+        'Vom Sinusknoten läuft der Impuls zum AV-Knoten (kurze Verzögerung), über das His-Bündel durch die Klappenebene in beide Kammerschenkel zu den Purkinje-Fasern.',
+    },
+    {
+      id: 'bf-herz-23',
+      prompt: 'Warum verzögert der AV-Knoten die Weiterleitung des elektrischen Signals kurzfristig?',
+      options: [
+        'Damit sich die Vorhöfe erst vollständig kontrahieren und die Kammern füllen, bevor die Kammersystole startet',
+        'Damit die Aortenklappe vor der Mitralklappe schließen kann',
+        'Um den Blutdruck in der Aorta künstlich auf 0 mmHg abzusenken',
+        'Damit das Septum sich in der Systole komplett öffnen kann',
+      ],
+      correctIndex: 0,
+      explanation:
+        'Die kurze Verzögerung im AV-Knoten garantiert den zeitlichen Versatz zwischen Vorhofkontraktion und anschließender Kammerkontraktion.',
+    },
+    {
+      id: 'bf-herz-24',
+      prompt: 'Welche Gefäße versorgen das Herzmuskelgewebe selbst direkt mit sauerstoffreichem Blut?',
+      options: [
+        'Linke und rechte Herzkranzarterie (A. coronaria sinistra & dextra)',
+        'Große und mittlere Herzvene (V. cardiaca magna & media)',
+        'Vena cava superior und Pulmonalarterien',
+        'Direkte Diffusion durch das dicke Myokard ohne eigene Gefäße',
+      ],
+      correctIndex: 0,
+      explanation:
+        'Direkt oberhalb der Aortenklappe entspringen beide Herzkranzarterien und ziehen bis zur Herzspitze hinab.',
+    },
+    {
+      id: 'bf-herz-25',
+      prompt: 'In welches Sammelgefäß fließen große, mittlere und kleine Herzvene, bevor das Blut wieder in den rechten Vorhof gelangt?',
+      options: [
+        'In den Koronarvenensinus (Sinus coronarius)',
+        'In den Aortenbogen (Arcus aortae)',
+        'In die linke Lungenarterie (A. pulmonalis sinistra)',
+        'In das Kammerseptum (His-Bündel)',
+      ],
+      correctIndex: 0,
+      explanation:
+        'V. cardiaca magna, media und parva münden rückseitig in den breiten Koronarvenensinus (Sinus coronarius), der direkt im rechten Vorhof endet.',
+    },
+  ],
   'physik-schwingungen-1': [
     {
       id: 'bf-phys-01',
@@ -1938,6 +2262,156 @@ export const BIO_FLY_QUESTION_BANK: Record<string, readonly CuratedGameQuestionS
       correctIndex: 0,
       explanation:
         'Stimmen äußere periodische Kräfte (Windwirbel oder Marschtakt) mit einer Eigenfrequenz der Brücke überein, droht Resonanzkatastrophe.',
+    },
+  ],
+  'mathe-trigonometrie-1': [
+    {
+      id: 'bf-trig-01',
+      prompt: 'Welche Koordinaten besitzt ein Punkt P auf dem Einheitskreis (r = 1) zum Drehwinkel α?',
+      options: [
+        'P(cos(α) | sin(α))',
+        'P(sin(α) | cos(α))',
+        'P(tan(α) | 1)',
+        'P(cos²(α) | sin²(α))',
+      ],
+      correctIndex: 0,
+      explanation:
+        'Am Einheitskreis gibt die waagerechte x-Koordinate immer cos(α) und die senkrechte y-Koordinate immer sin(α) an.',
+    },
+    {
+      id: 'bf-trig-02',
+      prompt: 'Welcher Bogenmaß-Wert entspricht genau einem Winkel von 120°?',
+      options: ['2π/3', 'π/3', '3π/4', '5π/6'],
+      correctIndex: 0,
+      explanation:
+        'Die Umrechnung lautet 120° · π / 180° = (2/3)·π = 2π/3.',
+    },
+    {
+      id: 'bf-trig-03',
+      prompt: 'Wie groß ist der exakte Wert von cos(225°) im 3. Quadranten?',
+      options: ['−√2 / 2', '+√2 / 2', '−1 / 2', '−√3 / 2'],
+      correctIndex: 0,
+      explanation:
+        '225° = 5π/4 liegt im 3. Quadranten (x und y negativ); mit Referenzwinkel 45° ergibt sich cos(225°) = −√2/2.',
+    },
+    {
+      id: 'bf-trig-04',
+      prompt: 'Welche Periode und welchen Wertebereich besitzt die Funktion y = tan(x)?',
+      options: [
+        'Periode p = π und Wertebereich W_f = ℝ',
+        'Periode p = 2π und Wertebereich W_f = [−1; 1]',
+        'Periode p = π/2 und Wertebereich W_f = [0; ∞[',
+        'Periode p = 2π und Wertebereich W_f = ℝ',
+      ],
+      correctIndex: 0,
+      explanation:
+        'Der Tangens wiederholt sich bereits nach p = π und nimmt nahe seiner Polstellen alle reellen Werte an (W_f = ℝ).',
+    },
+    {
+      id: 'bf-trig-05',
+      prompt: 'An welchen Stellen hat y = tan(x) Definitionslücken (senkrechte Asymptoten)?',
+      options: [
+        'x = (2k + 1) · π/2 (alle ungeraden Vielfachen von π/2, wo cos(x) = 0)',
+        'x = k · π (alle Vielfachen von π, wo sin(x) = 0)',
+        'x = k · 2π (nur bei ganzen Kreisumdrehungen)',
+        'Der Tangens besitzt keinerlei Definitionslücken',
+      ],
+      correctIndex: 0,
+      explanation:
+        'Da tan(x) = sin(x)/cos(x) gilt, sind genau die Nullstellen von cos(x) verboten: ±π/2, ±3π/2, ...',
+    },
+    {
+      id: 'bf-trig-06',
+      prompt: 'Wie lautet die Periode p der allgemeinen Sinusfunktion y = 3 · sin(4x − π) + 2?',
+      options: ['p = π/2', 'p = 2π', 'p = 4π', 'p = π'],
+      correctIndex: 0,
+      explanation:
+        'Mit b = 4 ergibt sich die Periodendauer aus p = 2π / b = 2π / 4 = π/2.',
+    },
+    {
+      id: 'bf-trig-07',
+      prompt: 'Wo liegt die Start-Nullstelle x₀ = −c/b von y = 2 · sin(3x − π/2)?',
+      options: ['x₀ = +π/6', 'x₀ = −π/2', 'x₀ = +π/2', 'x₀ = −π/6'],
+      correctIndex: 0,
+      explanation:
+        'Aus 3x − π/2 = 0 folgt x₀ = −(−π/2)/3 = +π/6 nach rechts verschoben.',
+    },
+    {
+      id: 'bf-trig-08',
+      prompt: 'Welcher exakte Wert gehört zu arcsin(−0,5) im Bogenmaß?',
+      options: ['−π/6', '7π/6', '−π/3', '2π/3'],
+      correctIndex: 0,
+      explanation:
+        'Der Wertebereich von arcsin(x) ist [−π/2; π/2], daher gilt arcsin(−0,5) = −π/6 (−30°).',
+    },
+    {
+      id: 'bf-trig-09',
+      prompt: 'Welchen Wertebereich hat die Arcuskosinus-Funktion y = arccos(x)?',
+      options: ['W_f = [0; π]', 'W_f = [−π/2; π/2]', 'W_f = ]−π/2; π/2[', 'W_f = [−1; 1]'],
+      correctIndex: 0,
+      explanation:
+        'Der Kosinus fällt auf [0; π] streng monoton von +1 auf −1, daher ist W_arccos = [0; π].',
+    },
+    {
+      id: 'bf-trig-10',
+      prompt: 'Wie lautet der exakte Wert von arccos(−0,5)?',
+      options: ['2π/3 (120°)', '−π/3 (−60°)', 'π/3 (60°)', '5π/6 (150°)'],
+      correctIndex: 0,
+      explanation:
+        'Da arccos Werte in [0; π] liefert, liegt cos(α) = −0,5 im 2. Quadranten bei 120° = 2π/3.',
+    },
+    {
+      id: 'bf-trig-11',
+      prompt: 'Im 1. Quadranten gilt sin(α) = 0,6. Wie groß ist dann cos(α)?',
+      options: ['cos(α) = 0,8', 'cos(α) = 0,4', 'cos(α) = 0,64', 'cos(α) = 0,6'],
+      correctIndex: 0,
+      explanation:
+        'Aus sin²(α) + cos²(α) = 1 folgt cos(α) = √(1 − 0,36) = √0,64 = 0,8.',
+    },
+    {
+      id: 'bf-trig-12',
+      prompt: 'Wie lautet der 1. Summensatz für cos(α + β) richtig?',
+      options: [
+        'cos(α)·cos(β) − sin(α)·sin(β)',
+        'cos(α)·cos(β) + sin(α)·sin(β)',
+        'sin(α)·cos(β) + cos(α)·sin(β)',
+        'cos(α) + cos(β)',
+      ],
+      correctIndex: 0,
+      explanation:
+        'Eselsbrücke „Co-Co-Si-Si, Vorzeichen kippt!“: Aus + zwischen den Winkeln wird − zwischen den Termen.',
+    },
+    {
+      id: 'bf-trig-13',
+      prompt: 'Wozu lässt sich der Ausdruck (sin(α) + cos(α))² exakt vereinfachen?',
+      options: ['1 + sin(2α)', '1 + cos(2α)', '1', '2 · sin(α) · cos(α)'],
+      correctIndex: 0,
+      explanation:
+        'Ausmultiplizieren gibt sin²(α) + cos²(α) + 2·sin(α)·cos(α) = 1 + sin(2α).',
+    },
+    {
+      id: 'bf-trig-14',
+      prompt: 'Wie viele Lösungen hat die Gleichung sin(2x) = 0,3 im Intervall [0; 360°[?',
+      options: ['4 Lösungen', '2 Lösungen', '1 Lösung', '0 Lösungen'],
+      correctIndex: 0,
+      explanation:
+        'In [0; 360°[ hat sin(u) = 0,3 zwei Lösungen pro Periode; durch den Faktor 2 verdoppelt sich die Anzahl auf 4 Lösungen.',
+    },
+    {
+      id: 'bf-trig-15',
+      prompt: 'Welche Lösungsmenge hat die Gleichung sin(2x) = 3?',
+      options: ['Leere Menge L = {}', 'L = {0; π}', 'L = {π/2}', 'Unendlich viele Lösungen'],
+      correctIndex: 0,
+      explanation:
+        'Die Sinusfunktion liegt stets zwischen −1 und +1 und kann niemals den Wert 3 annehmen.',
+    },
+    {
+      id: 'bf-trig-16',
+      prompt: 'Beim Riesenrad „High Roller“ gilt h(t) = 260·sin((π/900)·t − π/2) + 290 (t in s, h in ft). Wie lange dauert eine volle Umdrehung?',
+      options: ['1800 s (30 Minuten)', '900 s (15 Minuten)', '260 s', '580 s'],
+      correctIndex: 0,
+      explanation:
+        'Mit b = π/900 folgt die Periodendauer T = 2π / (π/900) = 1800 s = 30 Minuten.',
     },
   ],
 };

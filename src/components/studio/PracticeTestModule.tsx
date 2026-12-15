@@ -8,11 +8,18 @@ import {
   Eye,
   GripVertical,
   HelpCircle,
+  Keyboard,
   RefreshCw,
   RotateCcw,
   SlidersHorizontal,
   XCircle,
 } from 'lucide-react';
+import {
+  deleteAtSelection,
+  insertTokenAtSelection,
+  normalizeOpenAnswerText,
+  resolveFormulaKeyboardPreset,
+} from '../../utils/formulaKeyboard';
 import { createRandomizedVariantFromPool } from '../../utils/practiceVariantGenerator';
 import { notifyProgressUpdated } from '../../utils/progressSync';
 import type {
@@ -23,6 +30,8 @@ import type {
 } from '../../types';
 import { MascotAvatar } from '../MascotAvatar';
 import { BoneDiagramCanvas } from './BoneDiagrams';
+import { FormulaKeyboardBar } from './FormulaKeyboardBar';
+import { RichMathText } from './MathDisplay';
 
 interface PracticeTestModuleProps {
   variants: PracticeTestVariant[];
@@ -69,18 +78,11 @@ function isVariantOpenSectionsOnly(variant: PracticeTestVariant | undefined): bo
 }
 
 function normalizeText(input: string): string {
-  return input
-    .toLowerCase()
-    .replace(/ä/g, 'ae')
-    .replace(/ö/g, 'oe')
-    .replace(/ü/g, 'ue')
-    .replace(/ß/g, 'ss')
-    .replace(/²/g, '2')
-    .replace(/[^a-z0-9+\-\s]/g, ' ');
+  return normalizeOpenAnswerText(input);
 }
 
 function normalizePattern(pattern: string): string {
-  return normalizeText(pattern).trim();
+  return normalizeOpenAnswerText(pattern);
 }
 
 function evaluateOpenQuestion(question: OpenQuestion, rawAnswer: string) {
@@ -274,6 +276,11 @@ export function PracticeTestModule({
 
   const stageTopRef = useRef<HTMLDivElement | null>(null);
   const stepTabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const textareaRefs = useRef<Record<string, HTMLTextAreaElement | null>>({});
+  const selectionByQId = useRef<Record<string, { start: number; end: number }>>({});
+
+  const formulaKeyboardPreset = resolveFormulaKeyboardPreset(unitId);
+  const [activeKeyboardQId, setActiveKeyboardQId] = useState<string | null>(null);
 
   const [singleAnswers, setSingleAnswers] = useState<Record<string, number>>({});
   const [multiAnswers, setMultiAnswers] = useState<Record<string, number[]>>({});
@@ -344,6 +351,7 @@ export function PracticeTestModule({
     setOpenAnswers({});
     setOpenChecked({});
     setOpenManualOverrides({});
+    setActiveKeyboardQId(null);
     setDiagramAnswers({});
     setActivePinByTask({});
     setHintVisibleByTask({});
@@ -362,6 +370,7 @@ export function PracticeTestModule({
     setOpenAnswers({});
     setOpenChecked({});
     setOpenManualOverrides({});
+    setActiveKeyboardQId(null);
     setDiagramAnswers({});
     setActivePinByTask({});
     setHintVisibleByTask({});
@@ -771,9 +780,9 @@ export function PracticeTestModule({
   );
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 min-w-0 w-full">
       {/* Variant Selection + Endless Generator */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-6 space-y-4">
+      <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-6 space-y-4 min-w-0">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-4">
           <div>
             <p className="text-xs font-semibold text-[#0d9488]">
@@ -1067,14 +1076,17 @@ export function PracticeTestModule({
         step === 'rechnungen' ||
         step === 'theorie' ||
         step === 'beispiele') && (() => {
+        const isMathUnit = Boolean(unitId?.startsWith('mathe-'));
         const sectionConfig =
           step === 'rechnungen'
             ? {
                 title: `Sektion 1 · Rechnungen (${rechnungenQuestions.length} Aufgaben)`,
-                description:
-                  'Schreibe Formelansatz, Einheitenumrechnung (m, kg, s, RAD-Modus) und Zwischenschritte frei auf. Klicke danach auf „Antwort prüfen & Rechenweg zeigen“.',
-                placeholder:
-                  'Formel aufschreiben, Zahlen in SI-Einheiten einsetzen und Ergebnis mit Einheit notieren...',
+                description: isMathUnit
+                  ? 'Schreibe deinen Ansatz, Umformungen (Bogenmaß π / Grad °) und alle Lösungen im Grundbereich auf. Nutze bei Bedarf die Trigonometrie-Tastatur direkt unter dem Eingabefeld.'
+                  : 'Schreibe Formelansatz, Einheitenumrechnung (m, kg, s, RAD-Modus) und Zwischenschritte frei auf. Nutze die Formel- & Einheiten-Tastatur direkt unter dem Eingabefeld.',
+                placeholder: isMathUnit
+                  ? 'Formelansatz, Symmetrie-Schritt (z. B. x₂ = π − x₁) und Ergebnisse notieren...'
+                  : 'Formel aufschreiben, Zahlen in SI-Einheiten einsetzen und Ergebnis mit Einheit notieren...',
                 checkBtnLabel: 'Antwort prüfen & Rechenweg zeigen',
                 solutionHeading: 'Rechenweg & Musterlösung:',
                 questions: rechnungenQuestions,
@@ -1082,21 +1094,25 @@ export function PracticeTestModule({
             : step === 'theorie'
             ? {
                 title: `Sektion 2 · Theoriefragen (${theorieQuestions.length} Aufgaben)`,
-                description:
-                  'Erkläre physikalische Begriffe, Zusammenhänge und Herleitungen frei in eigenen Worten. Der Kriterien-Abgleich prüft deine Schlüsselbegriffe und zeigt die Musterlösung.',
-                placeholder:
-                  'Erkläre den physikalischen Zusammenhang präzise mit Fachbegriffen...',
+                description: isMathUnit
+                  ? 'Erkläre mathematische Begriffe, Definitions-/Wertebereiche und Symmetriegesetze frei in eigenen Worten. Der Kriterien-Abgleich prüft deine Fachbegriffe und zeigt die Musterlösung.'
+                  : 'Erkläre physikalische Begriffe, Zusammenhänge und Herleitungen frei in eigenen Worten. Der Kriterien-Abgleich prüft deine Schlüsselbegriffe und zeigt die Musterlösung.',
+                placeholder: isMathUnit
+                  ? 'Erkläre den mathematischen Zusammenhang präzise mit Fachbegriffen...'
+                  : 'Erkläre den physikalischen Zusammenhang präzise mit Fachbegriffen...',
                 checkBtnLabel: 'Antwort automatisch prüfen & Musterlösung zeigen',
                 solutionHeading: 'Musterlösung zum Abgleich:',
                 questions: theorieQuestions,
               }
             : step === 'beispiele'
             ? {
-                title: `Sektion 3 · Praxis- & Alltagsbeispiele (${beispieleQuestions.length} Aufgaben)`,
-                description:
-                  'Wende Schwingungs- und Wellengesetze auf konkrete Alltags- und Technikbeispiele an (Stoßdämpfer, Schaukel, Pendeluhr, Gitarrensaite, Seilwelle, Brücke).',
-                placeholder:
-                  'Ordne das Beispiel physikalisch ein und begründe Ursache und Wirkung...',
+                title: `Sektion 3 · Rechen- & Praxisbeispiele (${beispieleQuestions.length} Aufgaben)`,
+                description: isMathUnit
+                  ? 'Wende Summensätze, Termumformungen und allgemeine Sinusfunktionen Schritt für Schritt auf konkrete Rechenbeispiele und Anwendungsaufgaben an.'
+                  : 'Wende Schwingungs- und Wellengesetze auf konkrete Alltags- und Technikbeispiele an (Stoßdämpfer, Schaukel, Pendeluhr, Gitarrensaite, Seilwelle, Brücke).',
+                placeholder: isMathUnit
+                  ? 'Zerlege den Winkel oder stelle den Term Schritt für Schritt um...'
+                  : 'Ordne das Beispiel physikalisch ein und begründe Ursache und Wirkung...',
                 checkBtnLabel: 'Antwort prüfen & Musterlösung zeigen',
                 solutionHeading: 'Musterlösung zum Abgleich:',
                 questions: beispieleQuestions,
@@ -1111,6 +1127,65 @@ export function PracticeTestModule({
                 solutionHeading: 'Musterlösung zum Abgleich:',
                 questions: activeVariant.openQuestions,
               };
+
+        const syncCursorRef = (qId: string, el: HTMLTextAreaElement) => {
+          selectionByQId.current[qId] = {
+            start: el.selectionStart ?? el.value.length,
+            end: el.selectionEnd ?? el.value.length,
+          };
+        };
+
+        const applyInsertToQuestion = (
+          qId: string,
+          token: string,
+          cursorOffset = 0
+        ) => {
+          const current = openAnswers[qId] || '';
+          const el = textareaRefs.current[qId];
+          const sel = selectionByQId.current[qId] ?? {
+            start: el?.selectionStart ?? current.length,
+            end: el?.selectionEnd ?? current.length,
+          };
+          const { nextText, nextCursor } = insertTokenAtSelection(
+            current,
+            sel.start,
+            sel.end,
+            token,
+            cursorOffset
+          );
+          setOpenAnswers((prev) => ({ ...prev, [qId]: nextText }));
+          selectionByQId.current[qId] = { start: nextCursor, end: nextCursor };
+          requestAnimationFrame(() => {
+            const target = textareaRefs.current[qId];
+            if (target) {
+              target.focus();
+              target.setSelectionRange(nextCursor, nextCursor);
+            }
+          });
+        };
+
+        const applyBackspaceToQuestion = (qId: string) => {
+          const current = openAnswers[qId] || '';
+          const el = textareaRefs.current[qId];
+          const sel = selectionByQId.current[qId] ?? {
+            start: el?.selectionStart ?? current.length,
+            end: el?.selectionEnd ?? current.length,
+          };
+          const { nextText, nextCursor } = deleteAtSelection(
+            current,
+            sel.start,
+            sel.end
+          );
+          setOpenAnswers((prev) => ({ ...prev, [qId]: nextText }));
+          selectionByQId.current[qId] = { start: nextCursor, end: nextCursor };
+          requestAnimationFrame(() => {
+            const target = textareaRefs.current[qId];
+            if (target) {
+              target.focus();
+              target.setSelectionRange(nextCursor, nextCursor);
+            }
+          });
+        };
 
         return (
           <div className="space-y-4">
@@ -1127,6 +1202,8 @@ export function PracticeTestModule({
               const answer = openAnswers[q.id] || '';
               const evalRes = evaluateOpenQuestion(q, answer);
               const isChecked = Boolean(openChecked[q.id]);
+              const isKeyboardOpen =
+                Boolean(formulaKeyboardPreset) && activeKeyboardQId === q.id;
               const effective =
                 openManualOverrides[q.id] !== undefined
                   ? openManualOverrides[q.id]
@@ -1142,7 +1219,7 @@ export function PracticeTestModule({
                       <span className="font-mono text-[#0d9488] mr-2">
                         {String(idx + 1).padStart(2, '0')}.
                       </span>
-                      {q.prompt}
+                      <RichMathText text={q.prompt} />
                     </h5>
                     <span className="font-mono text-xs text-slate-500 shrink-0 tabular-nums">
                       max. {q.maxPoints} Pkt.
@@ -1150,37 +1227,95 @@ export function PracticeTestModule({
                   </div>
 
                   <textarea
+                    ref={(el) => {
+                      textareaRefs.current[q.id] = el;
+                    }}
                     rows={4}
                     value={answer}
-                    onChange={(e) =>
+                    onFocus={(e) => {
+                      syncCursorRef(q.id, e.currentTarget);
+                      if (formulaKeyboardPreset) {
+                        setActiveKeyboardQId(q.id);
+                      }
+                    }}
+                    onClick={(e) => syncCursorRef(q.id, e.currentTarget)}
+                    onKeyUp={(e) => syncCursorRef(q.id, e.currentTarget)}
+                    onSelect={(e) => syncCursorRef(q.id, e.currentTarget)}
+                    onChange={(e) => {
+                      syncCursorRef(q.id, e.currentTarget);
                       setOpenAnswers((prev) => ({
                         ...prev,
                         [q.id]: e.target.value,
-                      }))
-                    }
+                      }));
+                    }}
                     placeholder={sectionConfig.placeholder}
                     className="w-full rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-[#0d9488] focus:outline-none p-3.5 text-sm text-slate-800 leading-relaxed"
                   />
 
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <motion.button
-                      type="button"
-                      whileTap={{ scale: 0.97 }}
-                      onClick={() =>
-                        setOpenChecked((prev) => ({
-                          ...prev,
-                          [q.id]: !isChecked,
-                        }))
+                  {isKeyboardOpen && formulaKeyboardPreset && (
+                    <FormulaKeyboardBar
+                      preset={formulaKeyboardPreset}
+                      questionNumberLabel={`Aufgabe ${String(idx + 1).padStart(2, '0')}`}
+                      onInsert={(token, offset) =>
+                        applyInsertToQuestion(q.id, token, offset)
                       }
-                      className="inline-flex items-center gap-2 px-4 min-h-[44px] rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-[#0b2545] cursor-pointer"
-                    >
-                      <Eye className="w-4 h-4 text-[#0d9488]" />
-                      <span>
-                        {isChecked
-                          ? 'Korrektur ausblenden'
-                          : sectionConfig.checkBtnLabel}
-                      </span>
-                    </motion.button>
+                      onBackspace={() => applyBackspaceToQuestion(q.id)}
+                      onClose={() => setActiveKeyboardQId(null)}
+                    />
+                  )}
+
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <motion.button
+                        type="button"
+                        whileTap={{ scale: 0.97 }}
+                        onClick={() =>
+                          setOpenChecked((prev) => ({
+                            ...prev,
+                            [q.id]: !isChecked,
+                          }))
+                        }
+                        className="inline-flex items-center gap-2 px-4 min-h-[44px] rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-[#0b2545] cursor-pointer"
+                      >
+                        <Eye className="w-4 h-4 text-[#0d9488]" />
+                        <span>
+                          {isChecked
+                            ? 'Korrektur ausblenden'
+                            : sectionConfig.checkBtnLabel}
+                        </span>
+                      </motion.button>
+
+                      {formulaKeyboardPreset && (
+                        <motion.button
+                          type="button"
+                          whileTap={{ scale: 0.97 }}
+                          onClick={() => {
+                            if (isKeyboardOpen) {
+                              setActiveKeyboardQId(null);
+                            } else {
+                              setActiveKeyboardQId(q.id);
+                              requestAnimationFrame(() => {
+                                textareaRefs.current[q.id]?.focus();
+                              });
+                            }
+                          }}
+                          className={`inline-flex items-center gap-1.5 px-3.5 min-h-[44px] rounded-xl border text-xs font-semibold cursor-pointer transition-colors ${
+                            isKeyboardOpen
+                              ? 'bg-[#0b2545] text-white border-[#0b2545]'
+                              : 'bg-emerald-50/70 border-[#0d9488]/40 text-[#0f766e] hover:bg-emerald-50'
+                          }`}
+                        >
+                          <Keyboard className="w-4 h-4" />
+                          <span>
+                            {isKeyboardOpen
+                              ? 'Formel-Tastatur ausblenden'
+                              : formulaKeyboardPreset === 'physics'
+                              ? 'Formel- & Einheiten-Tastatur'
+                              : 'Formel-Tastatur'}
+                          </span>
+                        </motion.button>
+                      )}
+                    </div>
 
                     {isChecked && (
                       <span className="font-mono text-xs font-bold text-[#0b2545] tabular-nums">
@@ -1221,7 +1356,9 @@ export function PracticeTestModule({
                                   ) : (
                                     <XCircle className="w-4 h-4 text-slate-400 shrink-0" />
                                   )}
-                                  <span className="flex-1">{kw.label}</span>
+                                  <span className="flex-1">
+                                    <RichMathText text={kw.label} />
+                                  </span>
                                   <span className="font-mono tabular-nums">
                                     +{kw.points}
                                   </span>
@@ -1235,9 +1372,9 @@ export function PracticeTestModule({
                           <div className="text-xs font-bold text-[#0d9488] mb-1">
                             {sectionConfig.solutionHeading}
                           </div>
-                          <p className="text-sm text-slate-800 leading-relaxed">
-                            {q.sampleAnswer}
-                          </p>
+                          <div className="text-sm text-slate-800 leading-relaxed">
+                            <RichMathText text={q.sampleAnswer} />
+                          </div>
                         </div>
 
                         {/* Transparent Self-Correction Fine-Tuning */}
@@ -1282,15 +1419,21 @@ export function PracticeTestModule({
       {/* STEP 4: Interactive Diagram Labeling (Tap OR Drag-and-Drop onto Pins) */}
       {step === 'diagram' && (
         <div className="space-y-6">
-          <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5">
-            <h4 className="font-display text-lg font-bold text-[#0b2545]">
-              {unitId?.startsWith('physik-')
-                ? 'Teil 4 · Bilder & Physik-Grafiken beschriften'
-                : 'Teil 4 · Bilder & Anatomie-Grafiken beschriften'}
-            </h4>
-            <p className="text-sm text-slate-600 mt-0.5">
-              Ziehe einen Begriff direkt auf eine Nummer auf der Grafik — oder tippe erst auf einen Punkt und wähle dann den Fachbegriff aus.
-            </p>
+          <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h4 className="font-display text-lg font-bold text-[#0b2545]">
+                {unitId?.startsWith('physik-')
+                  ? 'Teil 4 · Bilder & Physik-Grafiken beschriften'
+                  : 'Teil 4 · Bilder & Anatomie-Grafiken beschriften'}
+              </h4>
+              <p className="text-sm text-slate-600 mt-0.5">
+                Ziehe einen Begriff direkt auf eine Nummer auf der Grafik — oder tippe erst auf einen Punkt und wähle dann den Fachbegriff aus.
+              </p>
+            </div>
+            <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-emerald-200 bg-emerald-50/70 text-xs font-mono font-bold text-[#0b2545] tabular-nums shrink-0 self-start sm:self-center">
+              <span>{diagramPinsAnswered}/{diagramPinsTotal}</span>
+              <span className="font-sans font-semibold text-[#0f766e]">Markierungen gesetzt</span>
+            </div>
           </div>
 
           {activeVariant.diagramTasks.map((task) => {
@@ -1332,8 +1475,8 @@ export function PracticeTestModule({
                   </button>
                 </div>
 
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-start">
-                  <div className="lg:col-span-7">
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-start min-w-0">
+                  <div className="lg:col-span-7 min-w-0">
                     <BoneDiagramCanvas
                       task={task}
                       answers={taskAnswers}
@@ -1346,7 +1489,7 @@ export function PracticeTestModule({
                     />
                   </div>
 
-                  <div className="lg:col-span-5 space-y-4">
+                  <div className="lg:col-span-5 space-y-4 min-w-0">
                     {activePin && (
                       <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 sm:p-4">
                         <div className="text-xs font-semibold text-[#0d9488]">
@@ -1389,7 +1532,7 @@ export function PracticeTestModule({
                                 if (suppressChipClickRef.current) return;
                                 assignDiagramLabel(task.id, label);
                               }}
-                              className={`touch-none select-none inline-flex items-center gap-1.5 px-3 sm:px-3.5 min-h-[44px] rounded-xl border text-xs font-semibold transition-colors cursor-grab active:cursor-grabbing ${
+                              className={`touch-none select-none inline-flex items-center gap-1.5 max-w-full px-3 sm:px-3.5 py-2 min-h-[44px] rounded-xl border text-xs font-semibold text-left leading-snug transition-colors cursor-grab active:cursor-grabbing ${
                                 isBeingDragged
                                   ? 'opacity-45 border-dashed border-[#0d9488] bg-emerald-50 text-[#0b2545]'
                                   : usedByPin
@@ -1402,7 +1545,7 @@ export function PracticeTestModule({
                                   usedByPin ? 'text-white/60' : 'text-slate-400'
                                 }`}
                               />
-                              <span>
+                              <span className="break-words">
                                 {usedByPin ? `${usedByPin.number}. ${label}` : label}
                               </span>
                             </motion.button>
@@ -1411,7 +1554,7 @@ export function PracticeTestModule({
                       </div>
                     </div>
 
-                    <div className="pt-2 border-t border-slate-100 space-y-1.5">
+                    <div className="pt-2 border-t border-slate-100 space-y-1.5 min-w-0">
                       <div className="text-xs font-semibold text-slate-500">
                         Aktuelle Zuordnung (auch als Ablagefläche):
                       </div>
@@ -1423,7 +1566,7 @@ export function PracticeTestModule({
                             key={pin.id}
                             data-drop-task={task.id}
                             data-drop-pin={pin.id}
-                            className={`flex items-center justify-between gap-2 text-xs py-1.5 px-2.5 rounded-xl border transition-colors ${
+                            className={`flex items-center justify-between gap-2 min-w-0 text-xs py-1.5 px-2.5 rounded-xl border transition-colors ${
                               isDropRow
                                 ? 'bg-emerald-50 border-[#0d9488]'
                                 : 'border-transparent hover:bg-slate-50'
@@ -1437,9 +1580,9 @@ export function PracticeTestModule({
                                   [task.id]: pin.id,
                                 }))
                               }
-                              className="text-left flex-1 min-h-[36px] font-medium text-slate-700 cursor-pointer truncate flex items-center"
+                              className="text-left flex-1 min-w-0 min-h-[36px] font-medium text-slate-700 cursor-pointer truncate flex items-center"
                             >
-                              <span className="font-mono font-bold text-[#0b2545] mr-2">
+                              <span className="font-mono font-bold text-[#0b2545] mr-2 shrink-0">
                                 {pin.number}.
                               </span>
                               <span className="truncate">
