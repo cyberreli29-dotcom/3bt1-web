@@ -160,6 +160,33 @@ export interface AdminUserEntry {
   moderationReason: string;
 }
 
+export type TeacherSubjectId =
+  | 'anatomie'
+  | 'chemie'
+  | 'biologie'
+  | 'mathematik'
+  | 'physik'
+  | 'englisch';
+
+export interface TeacherEmailDirectoryEntry {
+  subject: TeacherSubjectId;
+  email: string;
+  teacherName: string;
+  updatedAtIso: string;
+}
+
+export type TeacherDirectoryMap = Partial<Record<TeacherSubjectId, TeacherEmailDirectoryEntry>>;
+
+export interface TeacherSessionInfo {
+  uid: string;
+  subject: TeacherSubjectId;
+  subjectLabel: string;
+  teacherName: string;
+  email: string;
+  iatMs: number;
+  expMs: number;
+}
+
 export interface DonationItem {
   id: string;
   subject: SubjectId;
@@ -473,6 +500,15 @@ export interface InteractiveWorksheetContent {
 
 export type WorksheetStrokeShape = 'freehand' | 'line' | 'arrow' | 'rect' | 'circle';
 export type WorksheetEraserMode = 'spot' | 'stroke';
+export type StrokeToolId =
+  | 'pen'
+  | 'fineliner'
+  | 'fountain'
+  | 'pencil'
+  | 'brush'
+  | 'dashed'
+  | 'highlighter'
+  | 'neon';
 
 export interface WorksheetStrokePoint {
   x: number;
@@ -482,7 +518,7 @@ export interface WorksheetStrokePoint {
 
 export interface WorksheetStroke {
   id: string;
-  tool: 'pen' | 'highlighter';
+  tool: StrokeToolId;
   color: string;
   widthRatio: number;
   points: WorksheetStrokePoint[];

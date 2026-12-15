@@ -35,6 +35,17 @@ import {
   sanitizeMaterialUrl,
   validateMaterialChunkInitRequest,
 } from './server/adminMediaPolicy.ts';
+import {
+  TEACHER_TOKEN_PREFIX,
+  type TeacherDirectoryMap,
+  maskTeacherDirectory,
+  mintTeacherSessionToken,
+  normalizeTeacherSubject,
+  resolveTeacherEmailForLogin,
+  sanitizeTeacherDirectory,
+  verifyTeacherPasscode,
+  verifyTeacherSessionToken,
+} from './server/teacherPolicy.ts';
 
 const execFileAsync = promisify(execFile);
 
@@ -42,11 +53,16 @@ const ROOT_DIR = process.cwd();
 const AUDIO_DIR = path.resolve(ROOT_DIR, 'public', 'assets', 'audio');
 const MATERIALS_DIR = path.resolve(ROOT_DIR, 'public', 'assets', 'materials');
 const MATERIALS_MANIFEST_PATH = path.resolve(MATERIALS_DIR, 'materials.manifest.json');
+const TEACHER_DATA_DIR = path.resolve(ROOT_DIR, 'server', 'data');
+const TEACHER_DIRECTORY_PATH = path.resolve(TEACHER_DATA_DIR, 'teacher-emails.json');
 const DIST_DIR = path.resolve(ROOT_DIR, 'dist');
 const UPLOAD_TMP_ROOT = path.resolve(os.tmpdir(), '3bt1-audio-uploads');
 const MATERIAL_TMP_ROOT = path.resolve(os.tmpdir(), '3bt1-material-uploads');
 const BOOTSTRAPPED_ADMIN_EMAIL = 'cyber.reli29@gmail.com';
 const STALE_UPLOAD_MS = 30 * 60 * 1000;
+const TEACHER_SESSION_SECRET: Buffer = process.env.TEACHER_SESSION_SECRET?.trim()
+  ? crypto.createHash('sha256').update(process.env.TEACHER_SESSION_SECRET.trim()).digest()
+  : crypto.randomBytes(32);
 
 interface FirebaseAppletConfig {
   projectId: string;
@@ -127,6 +143,16 @@ async function verifyAdminRequest(req: Request): Promise<VerifiedAdmin> {
   }
 
   const idToken = match[1];
+  if (idToken.startsWith(TEACHER_TOKEN_PREFIX)) {
+    const teacher = verifyTeacherSessionToken(idToken, TEACHER_SESSION_SECRET);
+    if (!teacher) {
+      const err = new Error('Lehrer-Sitzung abgelaufen oder ungültig. Bitte neu anmelden.');
+      (err as Error & { statusCode?: number }).statusCode = 401;
+      throw err;
+    }
+    return { uid: teacher.uid, email: teacher.email };
+  }
+
   let decoded;
   try {
     decoded = await getAuth(adminApp).verifyIdToken(idToken);
@@ -147,6 +173,14 @@ async function verifyAdminRequest(req: Request): Promise<VerifiedAdmin> {
     return { uid: decoded.uid, email };
   }
 
+  const teacherDir = await readTeacherDirectory();
+  const isRegisteredTeacherEmail = Object.values(teacherDir).some(
+    (entry) => entry?.email?.toLowerCase() === email
+  );
+  if (isRegisteredTeacherEmail) {
+    return { uid: decoded.uid, email };
+  }
+
   // Verify admin role directly against Firestore security rules using the caller's own verified ID token
   const firestoreUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
     FIREBASE_CONFIG.projectId
@@ -162,7 +196,7 @@ async function verifyAdminRequest(req: Request): Promise<VerifiedAdmin> {
   });
 
   if (!res.ok) {
-    const err = new Error('Nur Admins dürfen Audiodateien auf dem Server verwalten.');
+    const err = new Error('Nur Admins und Lehrkräfte dürfen diese Funktion auf dem Server verwalten.');
     (err as Error & { statusCode?: number }).statusCode = 403;
     throw err;
   }
@@ -319,6 +353,25 @@ async function writeMaterialManifest(items: AdminMaterialItem[]): Promise<void> 
   );
 }
 
+async function readTeacherDirectory(): Promise<TeacherDirectoryMap> {
+  await fsp.mkdir(TEACHER_DATA_DIR, { recursive: true });
+  try {
+    const raw = await fsp.readFile(TEACHER_DIRECTORY_PATH, 'utf8');
+    return sanitizeTeacherDirectory(JSON.parse(raw));
+  } catch {
+    return {};
+  }
+}
+
+async function writeTeacherDirectory(dir: TeacherDirectoryMap): Promise<void> {
+  await fsp.mkdir(TEACHER_DATA_DIR, { recursive: true });
+  await fsp.writeFile(
+    TEACHER_DIRECTORY_PATH,
+    JSON.stringify(sanitizeTeacherDirectory(dir), null, 2),
+    'utf8'
+  );
+}
+
 function sendAuthOrServerError(res: Response, error: unknown, fallbackMessage: string): void {
   const statusCode =
     typeof error === 'object' &&
@@ -393,6 +446,77 @@ async function startServer(): Promise<void> {
     const audio = await readUnitAudioMeta(unitId);
     res.json({ audio });
   });
+
+  // Teacher email bindings directory (masked for unauthenticated visitors, full for authenticated Admins/Teachers) & password-verified login
+  app.get('/api/teacher/directory', async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const subjects = await readTeacherDirectory();
+    let isAuthorized = false;
+    if (req.headers.authorization) {
+      try {
+        await verifyAdminRequest(req);
+        isAuthorized = true;
+      } catch {
+        isAuthorized = false;
+      }
+    }
+    res.json({
+      subjects: isAuthorized ? subjects : maskTeacherDirectory(subjects),
+    });
+  });
+
+  app.post(
+    '/api/teacher/login',
+    express.json({ limit: '16kb' }),
+    async (req: Request, res: Response) => {
+      const subject = normalizeTeacherSubject(req.body?.subject);
+      if (!subject) {
+        res.status(400).json({ error: 'Bitte wähle ein gültiges Unterrichtsfach aus.' });
+        return;
+      }
+
+      const teacherName = verifyTeacherPasscode(
+        subject,
+        req.body?.password,
+        process.env.TEACHER_PASSCODES_JSON
+      );
+      if (!teacherName) {
+        res.status(401).json({
+          error: 'Das Lehrer-Passwort stimmt für dieses Fach nicht.',
+        });
+        return;
+      }
+
+      const directory = await readTeacherDirectory();
+      const emailCheck = resolveTeacherEmailForLogin(
+        directory,
+        subject,
+        req.body?.email,
+        req.body?.useSiblingEmail === true
+      );
+      if (!emailCheck.ok) {
+        res.status(400).json({ error: emailCheck.error });
+        return;
+      }
+
+      const nextDirectory: TeacherDirectoryMap = {
+        ...directory,
+        [subject]: {
+          subject,
+          email: emailCheck.email,
+          teacherName,
+          updatedAtIso: new Date().toISOString(),
+        },
+      };
+      await writeTeacherDirectory(nextDirectory);
+
+      const { token, session } = mintTeacherSessionToken(
+        { subject, teacherName, email: emailCheck.email },
+        TEACHER_SESSION_SECRET
+      );
+      res.json({ token, session, directory: nextDirectory });
+    }
+  );
 
   // Chunked upload initialization (Admin only)
   app.post(

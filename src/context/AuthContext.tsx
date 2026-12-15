@@ -10,7 +10,7 @@ import {
   updateProfile,
   type User,
 } from 'firebase/auth';
-import { DEFAULT_AVATAR } from '../constants/assets';
+import { ADMIN_PORTRAIT_ID, DEFAULT_AVATAR } from '../constants/assets';
 import { auth, googleProvider } from '../firebase';
 import {
   checkIsAdmin,
@@ -21,7 +21,14 @@ import {
   recordLoginSession,
   syncPublicProgress,
 } from '../services/firestoreService';
-import type { PublicProfile, UserSanctionInfo } from '../types';
+import type {
+  PublicProfile,
+  TeacherDirectoryMap,
+  TeacherSessionInfo,
+  TeacherSubjectId,
+  UserSanctionInfo,
+} from '../types';
+import { getAdminBearerToken, setTeacherAuthToken } from '../utils/adminAuthToken';
 import {
   mergeProgressSnapshots,
   readLocalProgressSnapshot,
@@ -41,10 +48,24 @@ const EARLY_ACCESS_PROFILE: PublicProfile = {
   ...DEFAULT_AVATAR,
 };
 
+function buildTeacherProfile(session: TeacherSessionInfo): PublicProfile {
+  return {
+    uid: session.uid,
+    username: session.teacherName.slice(0, 24) || 'Lehrkraft',
+    titleText: `Lehrer · ${session.subjectLabel}`.slice(0, 32),
+    titleGlow: 'glow-cyber',
+    ...DEFAULT_AVATAR,
+    avatarMode: 'portrait',
+    avatarPortraitId: ADMIN_PORTRAIT_ID,
+  };
+}
+
 interface AuthContextValue {
   authReady: boolean;
   user: User | null;
   isEarlyAccess: boolean;
+  isTeacher: boolean;
+  teacherSession: TeacherSessionInfo | null;
   isVerified: boolean;
   isAdmin: boolean;
   profile: PublicProfile | null;
@@ -52,6 +73,13 @@ interface AuthContextValue {
   dashboardTourSeen: boolean;
   markDashboardTourSeen: () => void;
   enterEarlyAccess: (passcode: string) => boolean;
+  fetchTeacherDirectory: () => Promise<TeacherDirectoryMap>;
+  loginAsTeacher: (input: {
+    subject: TeacherSubjectId;
+    email: string;
+    password: string;
+    useSiblingEmail?: boolean;
+  }) => Promise<TeacherDirectoryMap>;
   loginWithEmail: (email: string, password: string) => Promise<void>;
   registerWithEmail: (email: string, password: string, username: string) => Promise<void>;
   loginWithGoogle: () => Promise<void>;
@@ -68,7 +96,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [authReady, setAuthReady] = useState(false);
   const [user, setUser] = useState<User | null>(null);
   const [isEarlyAccess, setIsEarlyAccess] = useState(false);
-  const [isAdmin, setIsAdmin] = useState(false);
+  const [firebaseIsAdmin, setFirebaseIsAdmin] = useState(false);
+  const [teacherSession, setTeacherSession] = useState<TeacherSessionInfo | null>(null);
   const [profile, setProfile] = useState<PublicProfile | null>(null);
   const [sanction, setSanction] = useState<UserSanctionInfo>(DEFAULT_SANCTION);
   const [dashboardTourSeen, setDashboardTourSeen] = useState(false);
@@ -77,6 +106,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const profileRef = useRef<PublicProfile | null>(null);
   const registeringRef = useRef(false);
   const earlyAccessRef = useRef(false);
+  const teacherSessionRef = useRef<TeacherSessionInfo | null>(null);
 
   useEffect(() => {
     profileRef.current = profile;
@@ -95,8 +125,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const hydrateUserData = useCallback(async (firebaseUser: User, preferredName?: string) => {
     if (!firebaseUser.emailVerified) {
-      setProfile(null);
-      setIsAdmin(false);
+      setProfile(teacherSessionRef.current ? buildTeacherProfile(teacherSessionRef.current) : null);
+      setFirebaseIsAdmin(false);
       setSanction(DEFAULT_SANCTION);
       setDashboardTourSeen(false);
       return;
@@ -106,16 +136,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await firebaseUser.getIdToken(true);
 
     const adminFlag = await checkIsAdmin(firebaseUser);
+    const effectiveAdmin = adminFlag || Boolean(teacherSessionRef.current);
     const {
       profile: prof,
       sanction: nextSanction,
       isNewAccount,
       dashboardTourSeen: seenFromDb,
-    } = await ensureUserProfile(firebaseUser, preferredName, adminFlag);
+    } = await ensureUserProfile(firebaseUser, preferredName, effectiveAdmin);
 
-    const effectiveSanction = adminFlag ? DEFAULT_SANCTION : nextSanction;
+    const effectiveSanction = effectiveAdmin ? DEFAULT_SANCTION : nextSanction;
     setProfile(prof);
-    setIsAdmin(adminFlag);
+    setFirebaseIsAdmin(adminFlag);
     setSanction(effectiveSanction);
     setDashboardTourSeen(Boolean(seenFromDb));
 
@@ -171,16 +202,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         } else {
           activeUidRef.current = null;
           activeStartRef.current = null;
-          setProfile(null);
-          setIsAdmin(false);
+          setProfile(teacherSessionRef.current ? buildTeacherProfile(teacherSessionRef.current) : null);
+          setFirebaseIsAdmin(false);
           setSanction(DEFAULT_SANCTION);
           setDashboardTourSeen(false);
         }
-      } else if (!earlyAccessRef.current) {
+      } else if (!earlyAccessRef.current && !teacherSessionRef.current) {
         activeUidRef.current = null;
         activeStartRef.current = null;
         setProfile(null);
-        setIsAdmin(false);
+        setFirebaseIsAdmin(false);
         setSanction(DEFAULT_SANCTION);
         setDashboardTourSeen(false);
       }
@@ -261,15 +292,87 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return false;
     }
     earlyAccessRef.current = true;
+    teacherSessionRef.current = null;
+    setTeacherAuthToken(null);
+    setTeacherSession(null);
     activeUidRef.current = null;
     activeStartRef.current = null;
     setIsEarlyAccess(true);
-    setIsAdmin(false);
+    setFirebaseIsAdmin(false);
     setSanction(DEFAULT_SANCTION);
     setDashboardTourSeen(false);
     setProfile(EARLY_ACCESS_PROFILE);
     return true;
   }, []);
+
+  const fetchTeacherDirectory = useCallback(async (): Promise<TeacherDirectoryMap> => {
+    try {
+      const token = await getAdminBearerToken();
+      const res = await fetch('/api/teacher/directory', {
+        cache: 'no-store',
+        ...(token ? { headers: { Authorization: `Bearer ${token}` } } : {}),
+      });
+      const ct = res.headers.get('content-type') || '';
+      if (!res.ok || !ct.toLowerCase().includes('application/json')) {
+        return {};
+      }
+      const data = (await res.json()) as { subjects?: TeacherDirectoryMap };
+      return data.subjects || {};
+    } catch {
+      return {};
+    }
+  }, []);
+
+  const loginAsTeacher = useCallback(
+    async (input: {
+      subject: TeacherSubjectId;
+      email: string;
+      password: string;
+      useSiblingEmail?: boolean;
+    }): Promise<TeacherDirectoryMap> => {
+      const res = await fetch('/api/teacher/login', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          subject: input.subject,
+          email: input.email,
+          password: input.password,
+          useSiblingEmail: Boolean(input.useSiblingEmail),
+        }),
+      });
+      const ct = res.headers.get('content-type') || '';
+      if (!ct.toLowerCase().includes('application/json')) {
+        throw new Error('Lehrer-Login-Server ist momentan nicht erreichbar.');
+      }
+      const data = (await res.json()) as {
+        error?: string;
+        token?: string;
+        session?: TeacherSessionInfo;
+        directory?: TeacherDirectoryMap;
+      };
+      if (!res.ok || !data.token || !data.session) {
+        throw new Error(data.error || 'Lehrer-Anmeldung fehlgeschlagen.');
+      }
+
+      const nextDir: TeacherDirectoryMap = data.directory || {};
+
+      earlyAccessRef.current = false;
+      setIsEarlyAccess(false);
+      teacherSessionRef.current = data.session;
+      setTeacherAuthToken(data.token);
+      setTeacherSession(data.session);
+      setSanction(DEFAULT_SANCTION);
+      setDashboardTourSeen(true);
+
+      if (!auth.currentUser?.emailVerified) {
+        setProfile(buildTeacherProfile(data.session));
+      }
+      return nextDir;
+    },
+    []
+  );
 
   const markDashboardTourSeen = useCallback(() => {
     setDashboardTourSeen(true);
@@ -282,6 +385,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const loginWithEmail = useCallback(
     async (email: string, password: string) => {
       earlyAccessRef.current = false;
+      teacherSessionRef.current = null;
+      setTeacherAuthToken(null);
+      setTeacherSession(null);
       setIsEarlyAccess(false);
       const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
       if (cred.user.emailVerified) {
@@ -359,12 +465,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     activeUidRef.current = null;
     activeStartRef.current = null;
     earlyAccessRef.current = false;
+    teacherSessionRef.current = null;
+    setTeacherAuthToken(null);
+    setTeacherSession(null);
     setIsEarlyAccess(false);
     if (currentUser) {
       await signOut(auth);
     }
     setProfile(null);
-    setIsAdmin(false);
+    setFirebaseIsAdmin(false);
     setSanction(DEFAULT_SANCTION);
     setDashboardTourSeen(false);
   }, [flushActiveDuration]);
@@ -375,19 +484,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, [hydrateUserData]);
 
+  const effectiveIsAdmin = firebaseIsAdmin || Boolean(teacherSession);
+
   return (
     <AuthContext.Provider
       value={{
         authReady,
         user,
         isEarlyAccess,
+        isTeacher: Boolean(teacherSession),
+        teacherSession,
         isVerified: Boolean(user?.emailVerified),
-        isAdmin,
+        isAdmin: effectiveIsAdmin,
         profile,
         sanction,
         dashboardTourSeen,
         markDashboardTourSeen,
         enterEarlyAccess,
+        fetchTeacherDirectory,
+        loginAsTeacher,
         loginWithEmail,
         registerWithEmail,
         loginWithGoogle,

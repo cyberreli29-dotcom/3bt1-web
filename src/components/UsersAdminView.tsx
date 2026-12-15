@@ -19,6 +19,7 @@ import {
   BOOTSTRAPPED_ADMIN_EMAIL,
   GLOW_STYLES,
   SUBJECT_MAP,
+  TEACHER_SUBJECT_OPTIONS,
   TITLE_PRESETS,
 } from '../constants/subjects';
 import type {
@@ -29,6 +30,7 @@ import type {
   GlowStyleId,
   ModerationStatus,
   StudentNoteDoc,
+  TeacherDirectoryMap,
 } from '../types';
 import {
   BLUEPRINT_LIMITS,
@@ -45,6 +47,7 @@ interface UsersAdminViewProps {
   logsLoading: boolean;
   donations?: DonationItem[];
   studentNotes?: StudentNoteDoc[];
+  teacherDirectory?: TeacherDirectoryMap;
   currentUid: string;
   onRefresh: () => Promise<void>;
   onOpenUserDonations?: (senderUid: string, senderName: string) => void;
@@ -133,6 +136,7 @@ function UserAdminCard({
   userLogs,
   userDonations,
   userNotes,
+  matchedTeacherSubjects,
   onOpenUserDonations,
   onOpenStudentNote,
   onSaveUser,
@@ -143,6 +147,7 @@ function UserAdminCard({
   userLogs: ActivityLogItem[];
   userDonations: DonationItem[];
   userNotes: StudentNoteDoc[];
+  matchedTeacherSubjects: string[];
   onOpenUserDonations?: (senderUid: string, senderName: string) => void;
   onOpenStudentNote?: (note: StudentNoteDoc) => void;
   onSaveUser: UsersAdminViewProps['onSaveUser'];
@@ -215,6 +220,11 @@ function UserAdminCard({
             <span className="font-bold text-[#0b2545] text-base truncate">
               {username || entry.profile.username}
             </span>
+            {matchedTeacherSubjects.length > 0 && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-teal-100 text-teal-900 text-[11px] font-bold">
+                Lehrer ({matchedTeacherSubjects.join(', ')})
+              </span>
+            )}
             {entry.moderationStatus === 'banned' && (
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-red-100 text-red-800 text-[11px] font-bold">
                 <Ban className="w-3 h-3" />
@@ -554,6 +564,7 @@ export function UsersAdminView({
   logsLoading,
   donations = [],
   studentNotes = [],
+  teacherDirectory = {},
   currentUid,
   onRefresh,
   onOpenUserDonations,
@@ -569,6 +580,17 @@ export function UsersAdminView({
     'all' | 'logins' | 'actions' | 'moderation'
   >('all');
   const [refreshing, setRefreshing] = useState(false);
+
+  const teacherSubjectsByEmail = useMemo(() => {
+    const map = new Map<string, string[]>();
+    for (const opt of TEACHER_SUBJECT_OPTIONS) {
+      const boundEmail = teacherDirectory[opt.id]?.email?.trim().toLowerCase();
+      if (!boundEmail) continue;
+      if (!map.has(boundEmail)) map.set(boundEmail, []);
+      map.get(boundEmail)!.push(opt.label);
+    }
+    return map;
+  }, [teacherDirectory]);
 
   const logsByUid = useMemo(() => {
     const map = new Map<string, ActivityLogItem[]>();
@@ -728,6 +750,37 @@ export function UsersAdminView({
         </button>
       </div>
 
+      <div className="bg-white border border-[#d8e6df] rounded-2xl p-4 sm:p-5 mb-5 shadow-xs">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 mb-3">
+          <h3 className="text-sm font-bold text-[#0b2545]">
+            Verknüpfte Lehrer-Zugänge (Admin-Rechte)
+          </h3>
+          <span className="text-[11px] text-slate-500">
+            E-Mail wird pro Fach einmalig hinterlegt &amp; gespeichert
+          </span>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+          {TEACHER_SUBJECT_OPTIONS.map((opt) => {
+            const entry = teacherDirectory[opt.id];
+            return (
+              <div
+                key={opt.id}
+                className="rounded-xl border border-[#d8e6df] bg-[#f4f7f6]/70 px-3 py-2.5 flex flex-col gap-0.5"
+              >
+                <div className="text-xs font-bold text-[#0b2545]">{opt.label}</div>
+                <div className="text-xs text-slate-600 break-all">
+                  {entry?.email ? (
+                    <span className="font-semibold text-[#0f766e]">{entry.email}</span>
+                  ) : (
+                    <span className="text-slate-400">Noch keine E-Mail verknüpft</span>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
       <div className="grid grid-cols-2 sm:inline-flex gap-2 mb-5 w-full sm:w-auto" role="tablist">
         <button
           type="button"
@@ -791,6 +844,9 @@ export function UsersAdminView({
                     userLogs={logsByUid.get(entry.profile.uid) || []}
                     userDonations={donationsByUid.get(entry.profile.uid) || []}
                     userNotes={notesByUid.get(entry.profile.uid) || []}
+                    matchedTeacherSubjects={
+                      teacherSubjectsByEmail.get(entry.email.trim().toLowerCase()) || []
+                    }
                     onOpenUserDonations={onOpenUserDonations}
                     onOpenStudentNote={onOpenStudentNote}
                     onSaveUser={onSaveUser}

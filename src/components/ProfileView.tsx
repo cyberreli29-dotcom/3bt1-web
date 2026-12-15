@@ -17,7 +17,9 @@ interface ProfileViewProps {
   email: string;
   isAdmin: boolean;
   isEarlyAccess?: boolean;
+  isTeacherSession?: boolean;
   onRequestLogin?: () => void;
+  onLinkGoogle?: () => Promise<void> | void;
   onSaveProfile: (username: string, avatar: AvatarConfig) => Promise<void>;
 }
 
@@ -35,7 +37,9 @@ export function ProfileView({
   email,
   isAdmin,
   isEarlyAccess = false,
+  isTeacherSession = false,
   onRequestLogin,
+  onLinkGoogle,
   onSaveProfile,
 }: ProfileViewProps) {
   const resolveInitialMode = (): AvatarConfig['avatarMode'] =>
@@ -217,7 +221,11 @@ export function ProfileView({
             </div>
           )}
           <div className="text-xs text-slate-500 break-all">
-            {isAdmin ? 'Admin-Account · ' : ''}
+            {isTeacherSession
+              ? 'Lehrer-Zugang (Admin-Rechte) · '
+              : isAdmin
+              ? 'Admin-Account · '
+              : ''}
             {email}
           </div>
         </div>
@@ -396,6 +404,23 @@ export function ProfileView({
                   Jetzt anmelden
                 </button>
               )}
+            </div>
+          ) : isTeacherSession ? (
+            <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <p className="text-xs sm:text-sm text-emerald-950">
+                Du bist über den <strong>Lehrer-Zugang</strong> ({email}) mit vollen Admin-Rechten angemeldet. Um zusätzlich einen eigenen Avatar dauerhaft in der Cloud zu speichern, kannst du optional dein Google-Konto verknüpfen.
+              </p>
+              <div className="flex flex-wrap gap-2 shrink-0">
+                {onLinkGoogle && (
+                  <button
+                    type="button"
+                    onClick={() => void onLinkGoogle()}
+                    className="inline-flex items-center justify-center min-h-[44px] px-4 rounded-xl bg-[#0b2545] hover:bg-[#133868] text-white text-xs sm:text-sm font-semibold cursor-pointer whitespace-nowrap"
+                  >
+                    Mit Google verbinden
+                  </button>
+                )}
+              </div>
             </div>
           ) : (
             <button

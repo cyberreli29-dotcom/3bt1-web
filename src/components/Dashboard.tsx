@@ -45,6 +45,7 @@ import type {
   ModerationStatus,
   StudentNoteDoc,
   SubjectId,
+  TeacherDirectoryMap,
   TestItem,
   TourStep,
 } from '../types';
@@ -88,10 +89,14 @@ export function Dashboard() {
   const {
     user,
     isEarlyAccess,
+    isTeacher,
+    teacherSession,
     profile,
     isAdmin,
     dashboardTourSeen,
     markDashboardTourSeen,
+    fetchTeacherDirectory,
+    loginWithGoogle,
     logout,
     reloadProfile,
   } = useAuth();
@@ -119,6 +124,7 @@ export function Dashboard() {
   const [gameInitialUnitId, setGameInitialUnitId] = useState<string>('all');
   const [gameOpenLeaderboard, setGameOpenLeaderboard] = useState(false);
   const [publicMaterials, setPublicMaterials] = useState<AdminMaterialItem[]>([]);
+  const [teacherDirectory, setTeacherDirectory] = useState<TeacherDirectoryMap>({});
   const [aiNoticeOpen, setAiNoticeOpen] = useState(false);
 
   const [ownNotes, setOwnNotes] = useState<StudentNoteDoc[]>([]);
@@ -279,6 +285,9 @@ export function Dashboard() {
     void loadDonations();
     void loadPublicMaterials();
     void loadStudentNotes();
+    if (isAdmin) {
+      void fetchTeacherDirectory().then(setTeacherDirectory).catch(() => {});
+    }
     if (isAdmin && user) {
       void loadAdminUsers();
     }
@@ -288,12 +297,17 @@ export function Dashboard() {
     loadPublicMaterials,
     loadStudentNotes,
     loadAdminUsers,
+    fetchTeacherDirectory,
     isAdmin,
     user,
   ]);
 
   useEffect(() => {
-    if (!isAdmin || !user) return;
+    if (!isAdmin) return;
+    if (activeView === 'users') {
+      void fetchTeacherDirectory().then(setTeacherDirectory).catch(() => {});
+    }
+    if (!user) return;
     if (activeView === 'inbox') {
       void loadDonations();
     } else if (activeView === 'users') {
@@ -301,32 +315,40 @@ export function Dashboard() {
       void loadDonations();
       void loadStudentNotes();
     }
-  }, [activeView, isAdmin, user, loadDonations, loadAdminUsers, loadStudentNotes]);
+  }, [
+    activeView,
+    isAdmin,
+    user,
+    fetchTeacherDirectory,
+    loadDonations,
+    loadAdminUsers,
+    loadStudentNotes,
+  ]);
 
   // Auto-start dashboard tutorial strictly once per account on first login
   useEffect(() => {
-    if ((!user && !isEarlyAccess) || !profile) return;
+    if ((!user && !isEarlyAccess && !isTeacher) || !profile) return;
     safeSetLocal('3bt1_tour_login_seen', '1');
 
     const params = new URLSearchParams(window.location.search);
     if (params.get('autostart') === '1') return;
 
-    const tourKeyId = user?.uid || 'early-access';
+    const tourKeyId =
+      user?.uid || (isTeacher && teacherSession ? teacherSession.uid : 'early-access');
     const seenKey = `${DASH_TOUR_SEEN_PREFIX}${tourKeyId}`;
     const seenLocally = safeGetLocal(seenKey) === '1';
 
-    if (user) {
-      if (dashboardTourSeen) {
-        if (!seenLocally) {
-          safeSetLocal(seenKey, '1');
-        }
-        return;
+    if (dashboardTourSeen) {
+      if (!seenLocally) {
+        safeSetLocal(seenKey, '1');
       }
-      if (seenLocally) {
-        markDashboardTourSeen();
-        return;
-      }
-    } else if (seenLocally) {
+      return;
+    }
+
+    if (user && seenLocally) {
+      markDashboardTourSeen();
+      return;
+    } else if (!user && seenLocally) {
       return;
     }
 
@@ -339,7 +361,15 @@ export function Dashboard() {
     });
 
     return () => window.cancelAnimationFrame(frame);
-  }, [user, isEarlyAccess, profile, dashboardTourSeen, markDashboardTourSeen]);
+  }, [
+    user,
+    isEarlyAccess,
+    isTeacher,
+    teacherSession,
+    profile,
+    dashboardTourSeen,
+    markDashboardTourSeen,
+  ]);
 
   useEffect(() => {
     if (!lightboxSrc) return;
@@ -361,7 +391,9 @@ export function Dashboard() {
         target: null,
         mood: 'excited',
         view: 'tests',
-        title: `Willkommen auf der Plattform, ${profile?.username || 'Schüler'}!`,
+        title: `Willkommen auf der Plattform, ${
+          profile?.username || (isTeacher ? 'Lehrkraft' : 'Schüler')
+        }!`,
         text: 'Ich führe dich kurz durch alle Bereiche – du kannst hier alles direkt ausprobieren.',
       },
       {
@@ -445,12 +477,13 @@ export function Dashboard() {
     });
 
     return base;
-  }, [profile?.username, isAdmin]);
+  }, [profile?.username, isAdmin, isTeacher]);
 
-  if ((!user && !isEarlyAccess) || !profile) return null;
+  if ((!user && !isEarlyAccess && !isTeacher) || !profile) return null;
 
   const closeDashboardTour = () => {
-    const tourKeyId = user?.uid || 'early-access';
+    const tourKeyId =
+      user?.uid || (isTeacher && teacherSession ? teacherSession.uid : 'early-access');
     safeSetLocal(`${DASH_TOUR_SEEN_PREFIX}${tourKeyId}`, '1');
     if (user) {
       markDashboardTourSeen();
@@ -955,7 +988,9 @@ export function Dashboard() {
           <DonateView
             ownDonations={ownDonations}
             isEarlyAccess={isEarlyAccess}
+            isTeacherSession={isTeacher && !user}
             onRequestLogin={logout}
+            onLinkGoogle={loginWithGoogle}
             onSubmitDonation={handleSubmitDonation}
             onDeleteOwnDonation={handleDeleteDonation}
             onOpenLightbox={setLightboxSrc}
@@ -965,10 +1000,12 @@ export function Dashboard() {
         {activeView === 'profile' && (
           <ProfileView
             profile={profile}
-            email={user?.email || 'Early-Access (ohne Account)'}
+            email={user?.email || teacherSession?.email || 'Early-Access (ohne Account)'}
             isAdmin={isAdmin}
             isEarlyAccess={isEarlyAccess}
+            isTeacherSession={isTeacher && !user}
             onRequestLogin={logout}
+            onLinkGoogle={loginWithGoogle}
             onSaveProfile={handleSaveOwnProfile}
           />
         )}
@@ -987,7 +1024,39 @@ export function Dashboard() {
           />
         )}
 
-        {activeView === 'upload' && isAdmin && user && (
+        {activeView === 'inbox' && isAdmin && !user && isTeacher && (
+          <section className="bg-white rounded-3xl p-6 sm:p-8 border border-[#d8e6df] shadow-sm max-w-2xl mx-auto text-center space-y-4">
+            <div className="w-14 h-14 mx-auto rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-[#0d9488]">
+              <Inbox className="w-7 h-7" />
+            </div>
+            <h2 className="font-display text-xl font-bold text-[#0b2545]">
+              Cloud-Konto für Einsendungen verknüpfen
+            </h2>
+            <p className="text-sm text-slate-600 leading-relaxed">
+              Dein Lehrer-Zugang (<strong>{teacherSession?.email}</strong>) hat bereits volle Server-Rechte für{' '}
+              <strong>MP3 &amp; Upload</strong> (Dateien, Audios, PowerPoint-Folien und PDFs).
+              Um zusätzlich geschützte Schüler-Einsendungen aus der Cloud abzurufen, verknüpfe einmalig dein Google-Konto oder ein E-Mail-Konto mit derselben Adresse.
+            </p>
+            <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+              <button
+                type="button"
+                onClick={() => void loginWithGoogle()}
+                className="inline-flex items-center justify-center min-h-[44px] px-5 rounded-xl bg-[#0b2545] hover:bg-[#133868] text-white text-sm font-semibold cursor-pointer"
+              >
+                Mit Google-Konto verbinden
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveView('upload')}
+                className="inline-flex items-center justify-center min-h-[44px] px-5 rounded-xl border border-[#d8e6df] bg-[#f4f7f6] hover:border-[#0d9488] text-[#0b2545] text-sm font-semibold cursor-pointer"
+              >
+                Direkt zu MP3 &amp; Upload
+              </button>
+            </div>
+          </section>
+        )}
+
+        {activeView === 'upload' && isAdmin && (user || isTeacher) && (
           <AdminMediaHubView
             tests={tests}
             onMaterialsChanged={loadPublicMaterials}
@@ -1002,9 +1071,15 @@ export function Dashboard() {
             logsLoading={logsLoading}
             donations={donations}
             studentNotes={classNotes}
+            teacherDirectory={teacherDirectory}
             currentUid={user.uid}
             onRefresh={async () => {
-              await Promise.all([loadAdminUsers(), loadDonations(), loadStudentNotes()]);
+              await Promise.all([
+                loadAdminUsers(),
+                loadDonations(),
+                loadStudentNotes(),
+                fetchTeacherDirectory().then(setTeacherDirectory).catch(() => {}),
+              ]);
             }}
             onOpenInbox={() => {
               setInboxSenderFilter(null);
@@ -1018,6 +1093,37 @@ export function Dashboard() {
             onSaveUser={handleAdminSaveUser}
             onModerateUser={handleAdminModerateUser}
           />
+        )}
+
+        {activeView === 'users' && isAdmin && !user && isTeacher && (
+          <section className="bg-white rounded-3xl p-6 sm:p-8 border border-[#d8e6df] shadow-sm max-w-2xl mx-auto text-center space-y-4">
+            <div className="w-14 h-14 mx-auto rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-[#0d9488]">
+              <Users className="w-7 h-7" />
+            </div>
+            <h2 className="font-display text-xl font-bold text-[#0b2545]">
+              Cloud-Konto für Accounts &amp; Log verknüpfen
+            </h2>
+            <p className="text-sm text-slate-600 leading-relaxed">
+              Dein Lehrer-Zugang (<strong>{teacherSession?.email}</strong>) ist aktiv und ermöglicht dir sofort alle Uploads unter{' '}
+              <strong>MP3 &amp; Upload</strong>. Für die Benutzer- und Aktivitätsverwaltung aus der Cloud melde dich zusätzlich einmalig über Google mit deiner hinterlegten Lehrer-E-Mail an.
+            </p>
+            <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+              <button
+                type="button"
+                onClick={() => void loginWithGoogle()}
+                className="inline-flex items-center justify-center min-h-[44px] px-5 rounded-xl bg-[#0b2545] hover:bg-[#133868] text-white text-sm font-semibold cursor-pointer"
+              >
+                Mit Google-Konto verbinden
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveView('upload')}
+                className="inline-flex items-center justify-center min-h-[44px] px-5 rounded-xl border border-[#d8e6df] bg-[#f4f7f6] hover:border-[#0d9488] text-[#0b2545] text-sm font-semibold cursor-pointer"
+              >
+                Direkt zu MP3 &amp; Upload
+              </button>
+            </div>
+          </section>
         )}
       </main>
 
@@ -1165,6 +1271,7 @@ export function Dashboard() {
         <MitschriftStudioModal
           note={activeMitschrift.note}
           initialPages={activeMitschrift.pages}
+          tests={tests}
           readOnly={activeMitschrift.readOnly}
           onClose={() => setActiveMitschrift(null)}
           onSaveNote={handleSaveMitschrift}

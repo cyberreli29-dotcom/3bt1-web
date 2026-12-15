@@ -20,6 +20,7 @@ import {
   Pen,
   PenTool,
   Plus,
+  Presentation,
   ShieldCheck,
   StickyNote,
   Trash2,
@@ -97,6 +98,12 @@ function buildQuickTiles(unit: NonNullable<TestItem['unit']>): {
       });
     }
     tiles.push({
+      step: 'powerpoint',
+      title: 'PowerPoint',
+      subtitle: `${unit.summarySections.length} Folien · .pptx Export`,
+      icon: Presentation,
+    });
+    tiles.push({
       step: 'practice',
       title: isThreeColumn ? 'Probetests' : 'Probetests & Note',
       subtitle: isOpenSections
@@ -113,6 +120,12 @@ function buildQuickTiles(unit: NonNullable<TestItem['unit']>): {
       title: `Audio & ${unit.slides.length} Folien`,
       subtitle: 'Podcast + PowerPoint 1:1',
       icon: Headphones,
+    },
+    {
+      step: 'powerpoint',
+      title: 'PowerPoint & Export',
+      subtitle: `${unit.slides.length} Folien · .pptx & PNG`,
+      icon: Presentation,
     },
     {
       step: 'summary',
@@ -502,7 +515,7 @@ export function TestsView({
                 </h4>
               </div>
               <span className="text-[11px] font-semibold text-slate-500">
-                Nur für Admins sichtbar
+                Nur für Admins &amp; Lehrkräfte sichtbar
               </span>
             </div>
 
@@ -714,7 +727,11 @@ export function TestsView({
                         {/* Visual Interactive Quick-Jump Tiles */}
                         <div
                           className={`grid grid-cols-1 ${
-                            quickTiles.length === 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'
+                            quickTiles.length === 3
+                              ? 'sm:grid-cols-3'
+                              : quickTiles.length >= 5
+                              ? 'sm:grid-cols-2 lg:grid-cols-3'
+                              : 'sm:grid-cols-2'
                           } gap-2.5 sm:gap-3 mt-5`}
                         >
                           {quickTiles.map((tile) => {

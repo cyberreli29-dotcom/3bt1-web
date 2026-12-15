@@ -9,7 +9,9 @@ import { MascotAvatar } from './MascotAvatar';
 interface DonateViewProps {
   ownDonations: DonationItem[];
   isEarlyAccess?: boolean;
+  isTeacherSession?: boolean;
   onRequestLogin?: () => void;
+  onLinkGoogle?: () => Promise<void> | void;
   onSubmitDonation: (payload: {
     subject: SubjectId;
     note: string;
@@ -22,7 +24,9 @@ interface DonateViewProps {
 export function DonateView({
   ownDonations,
   isEarlyAccess = false,
+  isTeacherSession = false,
   onRequestLogin,
+  onLinkGoogle,
   onSubmitDonation,
   onDeleteOwnDonation,
   onOpenLightbox,
@@ -130,6 +134,28 @@ export function DonateView({
                 className="inline-flex items-center justify-center min-h-[44px] px-6 rounded-xl bg-[#0b2545] hover:bg-[#133868] text-white text-sm font-semibold cursor-pointer"
               >
                 Zur Anmeldung / Registrierung
+              </button>
+            )}
+          </div>
+        ) : isTeacherSession ? (
+          <div className="text-center py-4 space-y-4">
+            <div className="w-20 h-22 mx-auto flex items-center justify-center drop-shadow-[0_8px_14px_rgba(11,37,69,0.16)] animate-mascot-float">
+              <MascotAvatar mood="happy" className="w-full h-full" />
+            </div>
+            <h3 className="font-display text-lg font-bold text-[#0b2545]">
+              Materialien direkt im Bereich „MP3 &amp; Upload“ hochladen
+            </h3>
+            <p className="text-sm text-slate-600 max-w-md mx-auto leading-relaxed">
+              Als Lehrkraft kannst du MP3s, PDFs und PowerPoint-Dateien direkt unter{' '}
+              <strong>MP3 &amp; Upload</strong> bereitstellen. Für Schüler-Spenden über die Cloud kannst du optional dein Google-Konto verknüpfen.
+            </p>
+            {onLinkGoogle && (
+              <button
+                type="button"
+                onClick={() => void onLinkGoogle()}
+                className="inline-flex items-center justify-center min-h-[44px] px-6 rounded-xl bg-[#0b2545] hover:bg-[#133868] text-white text-sm font-semibold cursor-pointer"
+              >
+                Mit Google-Konto verbinden
               </button>
             )}
           </div>

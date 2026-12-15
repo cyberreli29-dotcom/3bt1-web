@@ -1,4 +1,4 @@
-import { auth } from '../firebase';
+import { requireAdminBearerToken } from './adminAuthToken';
 
 export type MaterialVisibility = 'public' | 'admin_only';
 export type MaterialCategory = 'audio' | 'document' | 'image' | 'video' | 'note';
@@ -62,11 +62,7 @@ export async function fetchPublicMaterials(): Promise<AdminMaterialItem[]> {
 }
 
 export async function fetchAdminMaterials(): Promise<AdminMaterialItem[]> {
-  const currentUser = auth.currentUser;
-  if (!currentUser) {
-    throw new Error('Bitte melde dich mit deinem Admin-Konto an.');
-  }
-  const token = await currentUser.getIdToken();
+  const token = await requireAdminBearerToken();
   const res = await fetch('/api/admin/materials', {
     cache: 'no-store',
     headers: {
@@ -90,11 +86,7 @@ export async function createAdminMaterialNote(input: {
   unitId: string | null;
   visibility: MaterialVisibility;
 }): Promise<AdminMaterialItem> {
-  const currentUser = auth.currentUser;
-  if (!currentUser) {
-    throw new Error('Bitte melde dich mit deinem Admin-Konto an.');
-  }
-  const token = await currentUser.getIdToken();
+  const token = await requireAdminBearerToken();
   const res = await fetch('/api/admin/materials/note', {
     method: 'POST',
     headers: {
@@ -123,14 +115,9 @@ export async function uploadAdminMaterialFile(
   },
   onProgress?: (percent: number) => void
 ): Promise<AdminMaterialItem> {
-  const currentUser = auth.currentUser;
-  if (!currentUser) {
-    throw new Error('Bitte melde dich mit deinem Admin-Konto an.');
-  }
-
   const { file } = input;
   const totalChunks = Math.max(1, Math.ceil(file.size / UPLOAD_CHUNK_BYTES));
-  const idToken = await currentUser.getIdToken();
+  const idToken = await requireAdminBearerToken();
 
   const initRes = await fetch('/api/admin/materials/upload/init', {
     method: 'POST',
@@ -165,7 +152,7 @@ export async function uploadAdminMaterialFile(
     const start = index * UPLOAD_CHUNK_BYTES;
     const end = Math.min(file.size, start + UPLOAD_CHUNK_BYTES);
     const slice = file.slice(start, end);
-    const freshToken = await currentUser.getIdToken();
+    const freshToken = await requireAdminBearerToken();
 
     const chunkRes = await fetch(
       `/api/admin/materials/upload/chunk?uploadId=${encodeURIComponent(
@@ -192,7 +179,7 @@ export async function uploadAdminMaterialFile(
     onProgress?.(pct);
   }
 
-  const finalToken = await currentUser.getIdToken();
+  const finalToken = await requireAdminBearerToken();
   const completeRes = await fetch('/api/admin/materials/upload/complete', {
     method: 'POST',
     headers: {
@@ -219,11 +206,7 @@ export async function updateAdminMaterial(
   id: string,
   patch: { visibility?: MaterialVisibility; title?: string; description?: string }
 ): Promise<AdminMaterialItem> {
-  const currentUser = auth.currentUser;
-  if (!currentUser) {
-    throw new Error('Bitte melde dich mit deinem Admin-Konto an.');
-  }
-  const token = await currentUser.getIdToken();
+  const token = await requireAdminBearerToken();
   const res = await fetch(`/api/admin/materials/${encodeURIComponent(id)}`, {
     method: 'PATCH',
     headers: {
@@ -242,11 +225,7 @@ export async function updateAdminMaterial(
 }
 
 export async function deleteAdminMaterial(id: string): Promise<void> {
-  const currentUser = auth.currentUser;
-  if (!currentUser) {
-    throw new Error('Bitte melde dich mit deinem Admin-Konto an.');
-  }
-  const token = await currentUser.getIdToken();
+  const token = await requireAdminBearerToken();
   const res = await fetch(`/api/admin/materials/${encodeURIComponent(id)}`, {
     method: 'DELETE',
     headers: {
