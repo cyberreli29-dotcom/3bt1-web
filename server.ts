@@ -352,42 +352,49 @@ async function writeMaterialManifest(items: AdminMaterialItem[]): Promise<void> 
   );
 }
 
+const TEACHER_TMP_DIRECTORY_PATH = path.resolve(os.tmpdir(), '3bt1-teacher-emails.json');
 let teacherDirectoryCache: TeacherDirectoryMap | null = null;
 
 async function readTeacherDirectory(): Promise<TeacherDirectoryMap> {
   if (teacherDirectoryCache) {
     return teacherDirectoryCache;
   }
-  await fsp.mkdir(TEACHER_DATA_DIR, { recursive: true });
-  try {
-    const raw = await fsp.readFile(TEACHER_DIRECTORY_PATH, 'utf8');
-    teacherDirectoryCache = sanitizeTeacherDirectory(JSON.parse(raw));
-  } catch {
-    teacherDirectoryCache = {};
+  for (const candidatePath of [TEACHER_DIRECTORY_PATH, TEACHER_TMP_DIRECTORY_PATH]) {
+    try {
+      const raw = await fsp.readFile(candidatePath, 'utf8');
+      teacherDirectoryCache = sanitizeTeacherDirectory(JSON.parse(raw));
+      return teacherDirectoryCache;
+    } catch {
+      // try next path
+    }
   }
+  teacherDirectoryCache = {};
   return teacherDirectoryCache;
 }
 
 async function writeTeacherDirectory(dir: TeacherDirectoryMap): Promise<TeacherDirectoryMap> {
   const sanitized = sanitizeTeacherDirectory(dir);
   teacherDirectoryCache = sanitized;
-  await fsp.mkdir(TEACHER_DATA_DIR, { recursive: true });
-  await fsp.writeFile(
-    TEACHER_DIRECTORY_PATH,
-    JSON.stringify(sanitized, null, 2),
-    'utf8'
-  );
+  const serialized = JSON.stringify(sanitized, null, 2);
+  try {
+    await fsp.mkdir(TEACHER_DATA_DIR, { recursive: true });
+    await fsp.writeFile(TEACHER_DIRECTORY_PATH, serialized, 'utf8');
+  } catch {
+    await fsp.writeFile(TEACHER_TMP_DIRECTORY_PATH, serialized, 'utf8').catch(() => {});
+  }
   return sanitized;
 }
 
 function sendAuthOrServerError(res: Response, error: unknown, fallbackMessage: string): void {
-  const statusCode =
-    typeof error === 'object' &&
-    error !== null &&
-    'statusCode' in error &&
-    typeof (error as { statusCode?: unknown }).statusCode === 'number'
-      ? (error as { statusCode: number }).statusCode
+  const rawStatus =
+    typeof error === 'object' && error !== null
+      ? 'statusCode' in error && typeof (error as { statusCode?: unknown }).statusCode === 'number'
+        ? (error as { statusCode: number }).statusCode
+        : 'status' in error && typeof (error as { status?: unknown }).status === 'number'
+        ? (error as { status: number }).status
+        : 500
       : 500;
+  const statusCode = rawStatus >= 400 && rawStatus <= 599 ? rawStatus : 500;
   const message =
     statusCode < 500 && error instanceof Error ? error.message : fallbackMessage;
   res.status(statusCode).json({ error: message });
@@ -1206,6 +1213,10 @@ async function startServer(): Promise<void> {
     }
   });
 
+  app.use('/api', (_req: Request, res: Response) => {
+    res.status(404).json({ error: 'API-Endpunkt nicht gefunden.' });
+  });
+
   app.use((err: unknown, req: Request, res: Response, next: NextFunction) => {
     if (req.path.startsWith('/api/')) {
       sendAuthOrServerError(res, err, 'Serverfehler bei der Anfrage.');
@@ -1217,6 +1228,28 @@ async function startServer(): Promise<void> {
   const httpServer = http.createServer(app);
 
   if (process.env.NODE_ENV !== 'production') {
+    app.get(['/sw.js', '/dev-sw.js'], (_req: Request, res: Response) => {
+      res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+      res.send(
+        `self.addEventListener('install', () => self.skipWaiting());\n` +
+          `self.addEventListener('activate', (event) => {\n` +
+          `  event.waitUntil((async () => {\n` +
+          `    try {\n` +
+          `      const keys = await caches.keys();\n` +
+          `      await Promise.all(keys.map((k) => caches.delete(k)));\n` +
+          `      await self.registration.unregister();\n` +
+          `    } finally {\n` +
+          `      const clients = await self.clients.matchAll({ type: 'window' });\n` +
+          `      for (const client of clients) {\n` +
+          `        client.navigate(client.url);\n` +
+          `      }\n` +
+          `    }\n` +
+          `  })());\n` +
+          `});\n`
+      );
+    });
+
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: {

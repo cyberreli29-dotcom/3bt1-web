@@ -312,25 +312,41 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
 
     const requestPromise = (async () => {
-      const controller = new AbortController();
-      const timeoutId = window.setTimeout(() => controller.abort(), 3000);
       try {
         const token = await getAdminBearerToken();
-        const res = await fetch('/api/teacher/directory', {
-          cache: 'no-store',
-          ...(token ? { headers: { Authorization: `Bearer ${token}` } } : {}),
-          signal: controller.signal,
-        });
-        const ct = res.headers.get('content-type') || '';
-        if (!res.ok || !ct.toLowerCase().includes('application/json')) {
-          return {};
+        for (let attempt = 0; attempt < 2; attempt += 1) {
+          const controller = new AbortController();
+          const timeoutId = window.setTimeout(() => controller.abort(), 8000);
+          try {
+            const res = await fetch('/api/teacher/directory', {
+              cache: 'no-store',
+              ...(token ? { headers: { Authorization: `Bearer ${token}` } } : {}),
+              signal: controller.signal,
+            });
+            const ct = (res.headers.get('content-type') || '').toLowerCase();
+            if (res.ok && ct.includes('application/json')) {
+              const data = (await res.json()) as { subjects?: TeacherDirectoryMap };
+              return data.subjects || {};
+            }
+            if (res.status >= 500 || !ct.includes('application/json')) {
+              if (attempt === 0) {
+                await new Promise((resolve) => window.setTimeout(resolve, 450));
+                continue;
+              }
+            }
+            return {};
+          } catch {
+            if (attempt === 0) {
+              await new Promise((resolve) => window.setTimeout(resolve, 450));
+              continue;
+            }
+            return {};
+          } finally {
+            window.clearTimeout(timeoutId);
+          }
         }
-        const data = (await res.json()) as { subjects?: TeacherDirectoryMap };
-        return data.subjects || {};
-      } catch {
         return {};
       } finally {
-        window.clearTimeout(timeoutId);
         directoryFetchRef.current = null;
       }
     })();
@@ -346,10 +362,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       password: string;
       useSiblingEmail?: boolean;
     }): Promise<TeacherDirectoryMap> => {
-      const attemptServerLogin = async (): Promise<
+      type LoginAttemptResult =
         | {
             kind: 'json';
             ok: boolean;
+            status: number;
             data: {
               error?: string;
               token?: string;
@@ -357,15 +374,52 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               directory?: TeacherDirectoryMap;
             };
           }
-        | { kind: 'transient_retryable' }
+        | { kind: 'static_html'; status: number }
+        | { kind: 'auth_redirect' }
+        | { kind: 'transient_retryable'; status?: number };
+
+      const probeHealthStatus = async (): Promise<
+        'ok' | 'static_html' | 'auth_redirect' | 'unreachable'
       > => {
         const controller = new AbortController();
-        const timeoutId = window.setTimeout(() => controller.abort(), 4500);
+        const timeoutId = window.setTimeout(() => controller.abort(), 6000);
+        try {
+          const res = await fetch('/api/health', {
+            cache: 'no-store',
+            credentials: 'same-origin',
+            redirect: 'manual',
+            signal: controller.signal,
+          });
+          if (res.type === 'opaqueredirect' || res.status === 401 || res.status === 403) {
+            return 'auth_redirect';
+          }
+          const ct = (res.headers.get('content-type') || '').toLowerCase();
+          if (res.ok && ct.includes('application/json')) {
+            return 'ok';
+          }
+          if (res.status === 200 && ct.includes('text/html')) {
+            return 'static_html';
+          }
+          return 'unreachable';
+        } catch {
+          return 'unreachable';
+        } finally {
+          window.clearTimeout(timeoutId);
+        }
+      };
+
+      const attemptServerLogin = async (): Promise<LoginAttemptResult> => {
+        const controller = new AbortController();
+        const timeoutId = window.setTimeout(() => controller.abort(), 10000);
         try {
           const res = await fetch('/api/teacher/login', {
             method: 'POST',
+            cache: 'no-store',
+            credentials: 'same-origin',
+            redirect: 'manual',
             headers: {
               'Content-Type': 'application/json',
+              Accept: 'application/json',
             },
             body: JSON.stringify({
               subject: input.subject,
@@ -375,6 +429,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             }),
             signal: controller.signal,
           });
+          if (res.type === 'opaqueredirect') {
+            return { kind: 'auth_redirect' };
+          }
           const ct = (res.headers.get('content-type') || '').toLowerCase();
           if (ct.includes('application/json')) {
             const data = (await res.json()) as {
@@ -383,9 +440,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               session?: TeacherSessionInfo;
               directory?: TeacherDirectoryMap;
             };
-            return { kind: 'json', ok: res.ok, data };
+            if (res.status >= 502 && res.status <= 504) {
+              return { kind: 'transient_retryable', status: res.status };
+            }
+            return { kind: 'json', ok: res.ok, status: res.status, data };
           }
-          return { kind: 'transient_retryable' };
+          if (res.status === 200 && ct.includes('text/html')) {
+            return { kind: 'static_html', status: res.status };
+          }
+          if (res.status === 403 && ct.includes('text/html')) {
+            return { kind: 'auth_redirect' };
+          }
+          return { kind: 'transient_retryable', status: res.status };
         } catch {
           return { kind: 'transient_retryable' };
         } finally {
@@ -393,14 +459,50 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
       };
 
+      const retryDelaysMs = [500, 1200];
       let outcome = await attemptServerLogin();
-      if (outcome.kind === 'transient_retryable') {
-        await new Promise((resolve) => window.setTimeout(resolve, 250));
+      for (let i = 0; i < retryDelaysMs.length && outcome.kind !== 'json'; i += 1) {
+        if (outcome.kind === 'auth_redirect') {
+          throw new Error(
+            'Die Vorschau-Sitzung muss kurz aktualisiert werden – bitte lade die Seite einmal neu (F5) und melde dich danach als Lehrer an.'
+          );
+        }
+        if (outcome.kind === 'static_html') {
+          const health = await probeHealthStatus();
+          if (health === 'static_html') {
+            throw new Error(
+              'Diese statische App-Ansicht hat keinen aktiven Lehrer-Login-Server. Bitte öffne die reguläre App-URL oder melde dich per Google/E-Mail an.'
+            );
+          }
+          if (health === 'auth_redirect') {
+            throw new Error(
+              'Die Vorschau-Sitzung muss kurz aktualisiert werden – bitte lade die Seite einmal neu (F5) und melde dich danach als Lehrer an.'
+            );
+          }
+        }
+        await new Promise((resolve) => window.setTimeout(resolve, retryDelaysMs[i]));
         outcome = await attemptServerLogin();
       }
 
+      if (outcome.kind === 'auth_redirect') {
+        throw new Error(
+          'Die Vorschau-Sitzung muss kurz aktualisiert werden – bitte lade die Seite einmal neu (F5) und melde dich danach als Lehrer an.'
+        );
+      }
+
+      if (outcome.kind === 'static_html') {
+        const health = await probeHealthStatus();
+        if (health === 'static_html') {
+          throw new Error(
+            'Diese statische App-Ansicht hat keinen aktiven Lehrer-Login-Server. Bitte öffne die reguläre App-URL oder melde dich per Google/E-Mail an.'
+          );
+        }
+      }
+
       if (outcome.kind !== 'json') {
-        throw new Error('Lehrer-Login-Server ist momentan nicht erreichbar.');
+        throw new Error(
+          'Lehrer-Login-Server ist momentan nicht erreichbar. Bitte kurz warten und erneut versuchen.'
+        );
       }
 
       const data = outcome.data;

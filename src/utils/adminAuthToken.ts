@@ -11,14 +11,17 @@ export function getTeacherAuthToken(): string | null {
 }
 
 export async function getAdminBearerToken(): Promise<string | null> {
+  if (inMemoryTeacherToken) {
+    return inMemoryTeacherToken;
+  }
   if (auth.currentUser) {
     try {
       return await auth.currentUser.getIdToken();
     } catch {
-      // Fallback to active teacher session token if Firebase token refresh fails
+      return null;
     }
   }
-  return inMemoryTeacherToken;
+  return null;
 }
 
 export async function requireAdminBearerToken(): Promise<string> {
