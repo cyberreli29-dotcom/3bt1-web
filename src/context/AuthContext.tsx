@@ -318,7 +318,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           const controller = new AbortController();
           const timeoutId = window.setTimeout(() => controller.abort(), 8000);
           try {
-            const res = await fetch('/api/teacher/directory', {
+            const res = await fetch(`/api/teacher/directory?t=${Date.now()}`, {
               cache: 'no-store',
               credentials: 'same-origin',
               redirect: 'manual',
@@ -393,7 +393,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const controller = new AbortController();
         const timeoutId = window.setTimeout(() => controller.abort(), 6000);
         try {
-          const res = await fetch('/api/health', {
+          const res = await fetch(`/api/health?t=${Date.now()}`, {
             cache: 'no-store',
             credentials: 'same-origin',
             redirect: 'manual',
