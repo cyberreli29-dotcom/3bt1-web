@@ -152,6 +152,15 @@ export function filterDonationsBySubject(
   return donations.filter((d) => d.subject === subject);
 }
 
+export function isUnauthorizedDomainError(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    String((error as { code?: string }).code) === 'auth/unauthorized-domain'
+  );
+}
+
 export function mapFirebaseAuthError(error: unknown): string {
   const code =
     typeof error === 'object' && error !== null && 'code' in error
@@ -178,8 +187,15 @@ export function mapFirebaseAuthError(error: unknown): string {
       return 'Das Google-Anmeldefenster wurde vom Browser blockiert. Bitte erlaube Pop-ups für diese Seite und versuche es erneut.';
     case 'auth/operation-not-allowed':
       return 'E-Mail/Passwort-Login ist in der Firebase Console noch nicht aktiviert (Authentication → Sign-in method → E-Mail/Passwort aktivieren).';
-    case 'auth/unauthorized-domain':
-      return 'Diese Domain ist in Firebase Authentication noch nicht freigeschaltet (Authorized domains).';
+    case 'auth/unauthorized-domain': {
+      const host =
+        typeof window !== 'undefined' && window.location?.hostname
+          ? window.location.hostname
+          : '';
+      return host
+        ? `Diese Domain (${host}) ist in Firebase Authentication noch nicht freigeschaltet (Authorized domains).`
+        : 'Diese Domain ist in Firebase Authentication noch nicht freigeschaltet (Authorized domains).';
+    }
     default:
       return error instanceof Error
         ? error.message

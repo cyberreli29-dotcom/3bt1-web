@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   BookOpen,
+  Check,
   CheckCircle2,
+  Copy,
   Inbox,
   Info,
   LogOut,
@@ -16,6 +18,7 @@ import {
 import { SUBJECT_MAP } from '../constants/subjects';
 import { CURATED_TESTS } from '../constants/tests';
 import { useAuth } from '../context/AuthContext';
+import { FIREBASE_PROJECT_ID } from '../firebase';
 import {
   adminModerateUser,
   adminSetRole,
@@ -82,7 +85,7 @@ import {
   saveLocalNote,
 } from '../utils/mitschriftStore';
 import { safeGetLocal, safeSetLocal } from '../utils/storage';
-import { mapFirebaseAuthError } from '../utils/validation';
+import { isUnauthorizedDomainError, mapFirebaseAuthError } from '../utils/validation';
 import { preloadLoadingBackdrops } from '../game/spriteLoader';
 
 const DASH_TOUR_SEEN_PREFIX = '3bt1_tour_dash_seen_';
@@ -101,6 +104,7 @@ export function Dashboard() {
     dashboardTourSeen,
     markDashboardTourSeen,
     fetchTeacherDirectory,
+    activateTeacherForSignedInUser,
     loginWithGoogle,
     logout,
     reloadProfile,
@@ -124,6 +128,8 @@ export function Dashboard() {
     name: string;
   } | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [unauthorizedDomainHost, setUnauthorizedDomainHost] = useState<string | null>(null);
+  const [copiedDomain, setCopiedDomain] = useState(false);
   const [linkingGoogle, setLinkingGoogle] = useState(false);
   const [tourActive, setTourActive] = useState(false);
   const [gameOpen, setGameOpen] = useState(false);
@@ -534,13 +540,29 @@ export function Dashboard() {
   const handleLinkGoogle = async () => {
     if (linkingGoogle) return;
     setActionError(null);
+    setUnauthorizedDomainHost(null);
+    setCopiedDomain(false);
     setLinkingGoogle(true);
     try {
       await loginWithGoogle();
     } catch (err) {
       setActionError(mapFirebaseAuthError(err));
+      if (isUnauthorizedDomainError(err) && typeof window !== 'undefined' && window.location?.hostname) {
+        setUnauthorizedDomainHost(window.location.hostname);
+      }
     } finally {
       setLinkingGoogle(false);
+    }
+  };
+
+  const handleCopyDomain = async () => {
+    if (!unauthorizedDomainHost || !navigator.clipboard) return;
+    try {
+      await navigator.clipboard.writeText(unauthorizedDomainHost);
+      setCopiedDomain(true);
+      window.setTimeout(() => setCopiedDomain(false), 2000);
+    } catch {
+      // Clipboard write unavailable in restricted context
     }
   };
 
@@ -998,17 +1020,50 @@ export function Dashboard() {
         {actionError && (
           <div
             role="alert"
-            className="mb-5 flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm font-semibold"
+            className="mb-5 px-4 py-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm font-semibold space-y-2"
           >
-            <span>{actionError}</span>
-            <button
-              type="button"
-              onClick={() => setActionError(null)}
-              aria-label="Fehlermeldung schließen"
-              className="p-1 hover:bg-red-100 rounded-lg cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
+            <div className="flex items-center justify-between gap-3">
+              <span>{actionError}</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setActionError(null);
+                  setUnauthorizedDomainHost(null);
+                }}
+                aria-label="Fehlermeldung schließen"
+                className="p-1 hover:bg-red-100 rounded-lg cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            {unauthorizedDomainHost && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white/90 border border-red-200 px-3 py-2 text-xs font-normal text-slate-700">
+                <span>
+                  Firebase Console (<strong>{FIREBASE_PROJECT_ID}</strong> →{' '}
+                  <em>Authentication → Settings → Authorized domains</em>):{' '}
+                  <code className="font-mono text-[#0b2545] select-all">
+                    {unauthorizedDomainHost}
+                  </code>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void handleCopyDomain()}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-slate-100 hover:bg-slate-200 border border-slate-300 text-[11px] font-semibold text-[#0b2545] cursor-pointer shrink-0"
+                >
+                  {copiedDomain ? (
+                    <>
+                      <Check className="w-3 h-3 text-emerald-600" />
+                      <span>Kopiert</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3 h-3" />
+                      <span>Domain kopieren</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            )}
           </div>
         )}
 
@@ -1066,6 +1121,17 @@ export function Dashboard() {
             isTeacherSession={isTeacher && !user}
             onRequestLogin={logout}
             onLinkGoogle={loginWithGoogle}
+            onActivateTeacher={
+              user && !isTeacher && !hasCloudAdminAccess
+                ? async (subject, password) => {
+                    const nextDir = await activateTeacherForSignedInUser({
+                      subject,
+                      password,
+                    });
+                    setTeacherDirectory(nextDir);
+                  }
+                : undefined
+            }
             onSaveProfile={handleSaveOwnProfile}
           />
         )}

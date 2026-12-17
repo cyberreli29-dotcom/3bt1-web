@@ -17,7 +17,7 @@ import {
   where,
 } from 'firebase/firestore';
 import type { User } from 'firebase/auth';
-import { db, handleFirestoreError, OperationType } from '../firebase';
+import { auth, db, handleFirestoreError, OperationType } from '../firebase';
 import { BOOTSTRAPPED_ADMIN_EMAIL } from '../constants/subjects';
 import { ADMIN_PORTRAIT_ID, DEFAULT_AVATAR } from '../constants/assets';
 import type {
@@ -69,8 +69,10 @@ function getMillis(ts: unknown): number {
 }
 
 export async function checkIsAdmin(user: User): Promise<boolean> {
+  if (!user.emailVerified || auth.currentUser?.uid !== user.uid) {
+    return false;
+  }
   if (
-    user.emailVerified &&
     user.email?.toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase()
   ) {
     return true;
@@ -80,6 +82,9 @@ export async function checkIsAdmin(user: User): Promise<boolean> {
     const snap = await getDoc(doc(db, 'admins', user.uid));
     return snap.exists();
   } catch (error) {
+    if (!auth.currentUser || auth.currentUser.uid !== user.uid) {
+      return false;
+    }
     handleFirestoreError(error, OperationType.GET, path);
   }
 }
@@ -112,6 +117,10 @@ export async function ensureUserProfile(
   isNewAccount: boolean;
   dashboardTourSeen: boolean;
 }> {
+  if (!user.emailVerified || auth.currentUser?.uid !== user.uid) {
+    throw new Error('Anmeldung wurde beendet.');
+  }
+
   const profileRef = doc(db, 'publicProfiles', user.uid);
   const privateRef = doc(db, 'userPrivate', user.uid);
 
@@ -122,7 +131,14 @@ export async function ensureUserProfile(
       existingProfile = snap.data() as PublicProfile;
     }
   } catch (error) {
+    if (!auth.currentUser || auth.currentUser.uid !== user.uid) {
+      throw new Error('Anmeldung wurde beendet.');
+    }
     handleFirestoreError(error, OperationType.GET, `publicProfiles/${user.uid}`);
+  }
+
+  if (!auth.currentUser || auth.currentUser.uid !== user.uid) {
+    throw new Error('Anmeldung wurde beendet.');
   }
 
   let sanction: UserSanctionInfo = {
@@ -162,6 +178,9 @@ export async function ensureUserProfile(
       );
     }
   } catch (error) {
+    if (!auth.currentUser || auth.currentUser.uid !== user.uid) {
+      throw new Error('Anmeldung wurde beendet.');
+    }
     handleFirestoreError(error, OperationType.WRITE, `userPrivate/${user.uid}`);
   }
 
@@ -253,9 +272,16 @@ export async function ensureUserProfile(
     updatedAt: serverTimestamp(),
   };
 
+  if (!auth.currentUser || auth.currentUser.uid !== user.uid) {
+    throw new Error('Anmeldung wurde beendet.');
+  }
+
   try {
     await setDoc(profileRef, newProfile);
   } catch (error) {
+    if (!auth.currentUser || auth.currentUser.uid !== user.uid) {
+      throw new Error('Anmeldung wurde beendet.');
+    }
     handleFirestoreError(error, OperationType.CREATE, `publicProfiles/${user.uid}`);
   }
 
@@ -320,12 +346,18 @@ export async function syncPublicProgress(
 export async function fetchPublicProfileByUid(
   uid: string
 ): Promise<PublicProfile | null> {
+  if (!auth.currentUser || !auth.currentUser.emailVerified) {
+    return null;
+  }
   const path = `publicProfiles/${uid}`;
   try {
     const snap = await getDoc(doc(db, 'publicProfiles', uid));
     if (!snap.exists()) return null;
     return snap.data() as PublicProfile;
   } catch (error) {
+    if (!auth.currentUser || !auth.currentUser.emailVerified) {
+      return null;
+    }
     handleFirestoreError(error, OperationType.GET, path);
   }
 }

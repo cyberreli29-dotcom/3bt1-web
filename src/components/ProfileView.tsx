@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { GraduationCap } from 'lucide-react';
 import {
   ADMIN_PORTRAIT_ID,
   ADMIN_PORTRAIT_IMAGE,
@@ -7,7 +8,8 @@ import {
   AVATAR_MOUTHS,
   AVATAR_OUTFITS,
 } from '../constants/assets';
-import type { AvatarConfig, PublicProfile } from '../types';
+import { TEACHER_SUBJECT_OPTIONS } from '../constants/subjects';
+import type { AvatarConfig, PublicProfile, TeacherSubjectId } from '../types';
 import { BLUEPRINT_LIMITS, mapFirebaseAuthError, validateUsernameInput } from '../utils/validation';
 import { AvatarCanvas } from './AvatarCanvas';
 import { MascotAvatar } from './MascotAvatar';
@@ -23,6 +25,7 @@ interface ProfileViewProps {
   isTeacherSession?: boolean;
   onRequestLogin?: () => void;
   onLinkGoogle?: () => Promise<void> | void;
+  onActivateTeacher?: (subject: TeacherSubjectId, password: string) => Promise<void>;
   onSaveProfile: (username: string, avatar: AvatarConfig) => Promise<void>;
 }
 
@@ -46,6 +49,7 @@ export function ProfileView({
   isTeacherSession = false,
   onRequestLogin,
   onLinkGoogle,
+  onActivateTeacher,
   onSaveProfile,
 }: ProfileViewProps) {
   const resolveInitialMode = (): AvatarConfig['avatarMode'] =>
@@ -69,6 +73,11 @@ export function ProfileView({
   const [linkingGoogle, setLinkingGoogle] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [teacherSubject, setTeacherSubject] = useState<TeacherSubjectId>('anatomie');
+  const [teacherPassword, setTeacherPassword] = useState('');
+  const [activatingTeacher, setActivatingTeacher] = useState(false);
+  const [teacherActivateMsg, setTeacherActivateMsg] = useState<string | null>(null);
+  const [teacherActivateError, setTeacherActivateError] = useState<string | null>(null);
 
   useEffect(() => {
     setUsername(profile.username);
@@ -98,6 +107,29 @@ export function ProfileView({
       setErrorMsg(mapFirebaseAuthError(err));
     } finally {
       setLinkingGoogle(false);
+    }
+  };
+
+  const handleActivateTeacherSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onActivateTeacher || activatingTeacher) return;
+    setTeacherActivateError(null);
+    setTeacherActivateMsg(null);
+    if (!teacherPassword.trim()) {
+      setTeacherActivateError('Bitte gib das Lehrer-Passwort (Nachname) ein.');
+      return;
+    }
+    setActivatingTeacher(true);
+    try {
+      await onActivateTeacher(teacherSubject, teacherPassword);
+      setTeacherPassword('');
+      setTeacherActivateMsg('Lehrer-Zugang erfolgreich für dein Konto aktiviert!');
+    } catch (err) {
+      setTeacherActivateError(
+        err instanceof Error ? err.message : 'Lehrer-Zugang konnte nicht aktiviert werden.'
+      );
+    } finally {
+      setActivatingTeacher(false);
     }
   };
 
@@ -462,6 +494,60 @@ export function ProfileView({
             >
               {saving ? 'Speichern...' : 'Profil & Charakter speichern'}
             </button>
+          )}
+
+          {!isEarlyAccess && !isTeacherSession && !isTeacher && !isCloudAdmin && onActivateTeacher && (
+            <form
+              onSubmit={(e) => void handleActivateTeacherSubmit(e)}
+              className="mt-6 pt-5 border-t border-slate-200 space-y-3"
+            >
+              <div className="flex items-center gap-2 text-sm font-bold text-[#0b2545]">
+                <GraduationCap className="w-4 h-4 text-[#0d9488]" />
+                <span>Du bist Lehrkraft? Lehrer-Zugang für dieses Konto aktivieren</span>
+              </div>
+              <p className="text-xs text-slate-500">
+                Verknüpft dein bereits angemeldetes Konto ({email}) direkt mit dem Lehrer-Upload – Avatar &amp; Aktivität bleiben sofort für den Admin sichtbar.
+              </p>
+              {teacherActivateError && (
+                <div className="px-3 py-2 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-semibold">
+                  {teacherActivateError}
+                </div>
+              )}
+              {teacherActivateMsg && (
+                <div className="px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold">
+                  {teacherActivateMsg}
+                </div>
+              )}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <select
+                  value={teacherSubject}
+                  onChange={(e) => setTeacherSubject(e.target.value as TeacherSubjectId)}
+                  aria-label="Unterrichtsfach für Lehrer-Zugang"
+                  className="px-3 py-2.5 border border-slate-300 rounded-xl text-xs sm:text-sm font-semibold text-[#0b2545] bg-white focus:outline-none focus:border-[#0d9488]"
+                >
+                  {TEACHER_SUBJECT_OPTIONS.map((opt) => (
+                    <option key={opt.id} value={opt.id}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="password"
+                  value={teacherPassword}
+                  onChange={(e) => setTeacherPassword(e.target.value)}
+                  placeholder="Lehrer-Passwort (Nachname)"
+                  aria-label="Lehrer-Passwort (Nachname)"
+                  className="px-3 py-2.5 border border-slate-300 rounded-xl text-xs sm:text-sm bg-white focus:outline-none focus:border-[#0d9488]"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={activatingTeacher}
+                className="inline-flex items-center justify-center min-h-[42px] px-4 rounded-xl bg-[#0b2545] hover:bg-[#133868] text-white text-xs sm:text-sm font-semibold cursor-pointer disabled:opacity-60"
+              >
+                {activatingTeacher ? 'Aktiviere...' : 'Lehrer-Zugang jetzt aktivieren'}
+              </button>
+            </form>
           )}
         </div>
       </div>

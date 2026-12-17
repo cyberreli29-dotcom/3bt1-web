@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
+  GoogleAuthProvider,
   createUserWithEmailAndPassword,
   onAuthStateChanged,
   sendEmailVerification,
@@ -93,7 +94,12 @@ interface AuthContextValue {
   connectTeacherWithGoogle: (input: {
     subject: TeacherSubjectId;
     password?: string;
+    loginHintEmail?: string;
   }) => Promise<TeacherGoogleConnectResult>;
+  activateTeacherForSignedInUser: (input: {
+    subject: TeacherSubjectId;
+    password: string;
+  }) => Promise<TeacherDirectoryMap>;
   loginWithEmail: (email: string, password: string) => Promise<void>;
   registerWithEmail: (email: string, password: string, username: string) => Promise<void>;
   loginWithGoogle: () => Promise<void>;
@@ -157,10 +163,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
 
     const runHydration = (async () => {
+      if (auth.currentUser?.uid !== firebaseUser.uid) return;
       // Ensure Firestore security rules always receive a fresh token with email_verified: true
       await firebaseUser.getIdToken(true);
+      if (auth.currentUser?.uid !== firebaseUser.uid) return;
 
       const adminFlag = await checkIsAdmin(firebaseUser);
+      if (auth.currentUser?.uid !== firebaseUser.uid) return;
       // Only pass Firestore adminFlag to ensureUserProfile so non-admin teachers
       // never write admin-restricted avatarPortraitId fields that Firestore rules reject.
       const resolvedPreferredName =
@@ -171,6 +180,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         isNewAccount,
         dashboardTourSeen: seenFromDb,
       } = await ensureUserProfile(firebaseUser, resolvedPreferredName, adminFlag);
+      if (auth.currentUser?.uid !== firebaseUser.uid) return;
 
       const effectiveSanction =
         adminFlag || Boolean(teacherSessionRef.current) ? DEFAULT_SANCTION : nextSanction;
@@ -236,7 +246,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           try {
             await hydrateUserData(firebaseUser);
           } catch (err) {
-            console.error('Fehler beim Laden des Profils:', err);
+            if (auth.currentUser?.uid === firebaseUser.uid) {
+              console.error('Fehler beim Laden des Profils:', err);
+            }
           }
         } else {
           activeUidRef.current = null;
@@ -608,13 +620,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     async (input: {
       subject: TeacherSubjectId;
       password?: string;
+      loginHintEmail?: string;
     }): Promise<TeacherGoogleConnectResult> => {
       earlyAccessRef.current = false;
       setIsEarlyAccess(false);
       setTeacherGoogleWarning(null);
       teacherConnectingRef.current = true;
       try {
-        const cred = await signInWithPopup(auth, googleProvider);
+        const cleanHint = input.loginHintEmail?.trim().toLowerCase() || '';
+        const provider = cleanHint
+          ? (() => {
+              const p = new GoogleAuthProvider();
+              p.setCustomParameters({ login_hint: cleanHint, prompt: 'select_account' });
+              return p;
+            })()
+          : googleProvider;
+        const cred = await signInWithPopup(auth, provider);
         const googleEmail = (cred.user.email || '').trim().toLowerCase();
 
         if (cred.user.emailVerified) {
@@ -673,6 +694,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [hydrateUserData, loginAsTeacher]
   );
 
+  const activateTeacherForSignedInUser = useCallback(
+    async (input: {
+      subject: TeacherSubjectId;
+      password: string;
+    }): Promise<TeacherDirectoryMap> => {
+      const currentUser = auth.currentUser;
+      const email = currentUser?.email?.trim().toLowerCase() || '';
+      if (!currentUser || !currentUser.emailVerified || !email) {
+        throw new Error('Bitte melde dich zuerst mit einem bestätigten Konto an.');
+      }
+      return loginAsTeacher({
+        subject: input.subject,
+        email,
+        password: input.password,
+        useSiblingEmail: false,
+      });
+    },
+    [loginAsTeacher]
+  );
+
   const markDashboardTourSeen = useCallback(() => {
     setDashboardTourSeen(true);
     const uid = auth.currentUser?.emailVerified ? auth.currentUser.uid : null;
@@ -720,8 +761,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     earlyAccessRef.current = false;
     setIsEarlyAccess(false);
     setTeacherGoogleWarning(null);
-    const cred = await signInWithPopup(auth, googleProvider);
-    await hydrateUserData(cred.user);
+    teacherConnectingRef.current = true;
+    try {
+      const cred = await signInWithPopup(auth, googleProvider);
+      if (cred.user.emailVerified) {
+        activeUidRef.current = cred.user.uid;
+        activeStartRef.current =
+          document.visibilityState === 'visible' ? Date.now() : null;
+        await hydrateUserData(cred.user);
+      }
+      setUser(cred.user);
+    } finally {
+      teacherConnectingRef.current = false;
+    }
   }, [hydrateUserData]);
 
   const resendVerificationEmail = useCallback(async () => {
@@ -809,6 +861,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         fetchTeacherDirectory,
         loginAsTeacher,
         connectTeacherWithGoogle,
+        activateTeacherForSignedInUser,
         loginWithEmail,
         registerWithEmail,
         loginWithGoogle,

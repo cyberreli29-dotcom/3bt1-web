@@ -1,16 +1,18 @@
 import React, { useEffect, useState } from 'react';
-import { GraduationCap, ShieldCheck } from 'lucide-react';
+import { Check, Copy, GraduationCap, ShieldCheck } from 'lucide-react';
 import {
   BOOTSTRAPPED_ADMIN_EMAIL,
   TEACHER_SUBJECT_OPTIONS,
 } from '../constants/subjects';
 import { useAuth } from '../context/AuthContext';
+import { FIREBASE_PROJECT_ID } from '../firebase';
 import type {
   MascotMood,
   TeacherDirectoryMap,
   TeacherSubjectId,
 } from '../types';
 import {
+  isUnauthorizedDomainError,
   mapFirebaseAuthError,
   validateEmailInput,
   validatePasswordInput,
@@ -57,9 +59,12 @@ export function LoginView({
   const [teacherEmail, setTeacherEmail] = useState('');
   const [editTeacherEmail, setEditTeacherEmail] = useState(false);
   const [useSiblingMoroEmail, setUseSiblingMoroEmail] = useState(false);
+  const [connectGoogleWithTeacher, setConnectGoogleWithTeacher] = useState(true);
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [unauthorizedDomainHost, setUnauthorizedDomainHost] = useState<string | null>(null);
+  const [copiedDomain, setCopiedDomain] = useState(false);
   const [errorMood, setErrorMood] = useState<MascotMood>('angry');
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
@@ -88,12 +93,16 @@ export function LoginView({
     setUseSiblingMoroEmail(false);
     setTeacherEmail('');
     setErrorMsg(null);
+    setUnauthorizedDomainHost(null);
+    setCopiedDomain(false);
     setSuccessMsg(null);
   };
 
   const switchMode = (nextMode: AuthMode) => {
     onModeChange(nextMode);
     setErrorMsg(null);
+    setUnauthorizedDomainHost(null);
+    setCopiedDomain(false);
     setSuccessMsg(null);
     if (nextMode === 'admin' || nextMode === 'teacher') {
       setPassword('');
@@ -128,6 +137,8 @@ export function LoginView({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
+    setUnauthorizedDomainHost(null);
+    setCopiedDomain(false);
     setSuccessMsg(null);
 
     if (mode === 'login' && !email.trim() && enterEarlyAccess(password)) {
@@ -135,20 +146,36 @@ export function LoginView({
     }
 
     if (mode === 'teacher') {
-      const needsExplicitEmail =
-        (editTeacherEmail || !savedTeacherEmail) && !useSiblingMoroEmail;
-      if (needsExplicitEmail) {
+      const typedOrSavedEmail = useSiblingMoroEmail
+        ? siblingMoroEmail
+        : editTeacherEmail || !savedTeacherEmail
+        ? teacherEmail.trim().toLowerCase()
+        : savedTeacherEmail;
+
+      if (!connectGoogleWithTeacher) {
+        const needsExplicitEmail =
+          (editTeacherEmail || !savedTeacherEmail) && !useSiblingMoroEmail;
+        if (needsExplicitEmail) {
+          const emailErr = validateEmailInput(teacherEmail);
+          if (emailErr) {
+            setErrorMood('worried');
+            setErrorMsg(
+              !savedTeacherEmail
+                ? 'Bitte füge zuerst einmalig deine Lehrer-E-Mail-Adresse hinzu.'
+                : emailErr
+            );
+            return;
+          }
+        }
+      } else if (teacherEmail.trim()) {
         const emailErr = validateEmailInput(teacherEmail);
         if (emailErr) {
           setErrorMood('worried');
-          setErrorMsg(
-            !savedTeacherEmail
-              ? 'Bitte füge zuerst einmalig deine Lehrer-E-Mail-Adresse hinzu.'
-              : emailErr
-          );
+          setErrorMsg(emailErr);
           return;
         }
       }
+
       if (!password.trim()) {
         setErrorMood('worried');
         setErrorMsg('Bitte gib das Lehrer-Passwort (Nachname) ein.');
@@ -157,18 +184,44 @@ export function LoginView({
 
       setSubmitting(true);
       try {
-        const nextDir = await loginAsTeacher({
-          subject: teacherSubject,
-          email: needsExplicitEmail ? teacherEmail.trim().toLowerCase() : '',
-          password,
-          useSiblingEmail: useSiblingMoroEmail,
-        });
-        setTeacherDirectory(nextDir);
+        if (connectGoogleWithTeacher) {
+          const result = await connectTeacherWithGoogle({
+            subject: teacherSubject,
+            password,
+            loginHintEmail: typedOrSavedEmail || undefined,
+          });
+          if (result.directory && Object.keys(result.directory).length > 0) {
+            setTeacherDirectory(result.directory);
+          }
+        } else {
+          const nextDir = await loginAsTeacher({
+            subject: teacherSubject,
+            email:
+              (editTeacherEmail || !savedTeacherEmail) && !useSiblingMoroEmail
+                ? teacherEmail.trim().toLowerCase()
+                : '',
+            password,
+            useSiblingEmail: useSiblingMoroEmail,
+          });
+          setTeacherDirectory(nextDir);
+        }
       } catch (err) {
         setErrorMood('angry');
         setErrorMsg(
-          err instanceof Error ? err.message : 'Lehrer-Anmeldung fehlgeschlagen.'
+          connectGoogleWithTeacher
+            ? mapFirebaseAuthError(err)
+            : err instanceof Error
+            ? err.message
+            : 'Lehrer-Anmeldung fehlgeschlagen.'
         );
+        if (
+          connectGoogleWithTeacher &&
+          isUnauthorizedDomainError(err) &&
+          typeof window !== 'undefined' &&
+          window.location?.hostname
+        ) {
+          setUnauthorizedDomainHost(window.location.hostname);
+        }
       } finally {
         setSubmitting(false);
       }
@@ -239,13 +292,21 @@ export function LoginView({
 
   const handleGoogleLogin = async () => {
     setErrorMsg(null);
+    setUnauthorizedDomainHost(null);
+    setCopiedDomain(false);
     setSuccessMsg(null);
     setSubmitting(true);
     try {
       if (mode === 'teacher') {
+        const typedOrSavedEmail = useSiblingMoroEmail
+          ? siblingMoroEmail
+          : editTeacherEmail || !savedTeacherEmail
+          ? teacherEmail.trim().toLowerCase()
+          : savedTeacherEmail;
         const result = await connectTeacherWithGoogle({
           subject: teacherSubject,
           password,
+          loginHintEmail: typedOrSavedEmail || undefined,
         });
         if (result.directory && Object.keys(result.directory).length > 0) {
           setTeacherDirectory(result.directory);
@@ -256,8 +317,22 @@ export function LoginView({
     } catch (err) {
       setErrorMood('worried');
       setErrorMsg(mapFirebaseAuthError(err));
+      if (isUnauthorizedDomainError(err) && typeof window !== 'undefined' && window.location?.hostname) {
+        setUnauthorizedDomainHost(window.location.hostname);
+      }
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleCopyDomain = async () => {
+    if (!unauthorizedDomainHost || !navigator.clipboard) return;
+    try {
+      await navigator.clipboard.writeText(unauthorizedDomainHost);
+      setCopiedDomain(true);
+      window.setTimeout(() => setCopiedDomain(false), 2000);
+    } catch {
+      // Clipboard write unavailable in restricted context
     }
   };
 
@@ -395,12 +470,52 @@ export function LoginView({
         {errorMsg && (
           <div
             role="alert"
-            className="flex items-center gap-3 text-red-700 bg-red-50 border border-red-200 px-3.5 py-2.5 rounded-xl text-sm font-semibold mb-4"
+            className="text-red-700 bg-red-50 border border-red-200 px-3.5 py-2.5 rounded-xl text-sm font-semibold mb-4 space-y-2.5"
           >
-            <div className="w-11 h-12 shrink-0 flex items-center justify-center">
-              <MascotAvatar mood={errorMood} className="w-11 h-11" />
+            <div className="flex items-center gap-3">
+              <div className="w-11 h-12 shrink-0 flex items-center justify-center">
+                <MascotAvatar mood={errorMood} className="w-11 h-11" />
+              </div>
+              <span>{errorMsg}</span>
             </div>
-            <span>{errorMsg}</span>
+
+            {unauthorizedDomainHost && (
+              <div className="rounded-lg bg-white/90 border border-red-200/90 px-3 py-2.5 text-xs font-normal text-slate-700 space-y-2">
+                <div>
+                  Der Projekt-Admin muss diese Domain einmalig in der Firebase Console (
+                  <strong className="text-[#0b2545]">{FIREBASE_PROJECT_ID}</strong> →{' '}
+                  <em>Authentication → Settings → Authorized domains</em>) eintragen:
+                </div>
+                <div className="flex items-center justify-between gap-2 bg-slate-100 rounded-md px-2.5 py-1.5 border border-slate-200">
+                  <code className="text-[11px] font-mono text-[#0b2545] break-all select-all">
+                    {unauthorizedDomainHost}
+                  </code>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyDomain()}
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded bg-white border border-slate-300 text-[11px] font-semibold text-[#0b2545] hover:bg-slate-50 cursor-pointer shrink-0"
+                  >
+                    {copiedDomain ? (
+                      <>
+                        <Check className="w-3 h-3 text-emerald-600" />
+                        <span>Kopiert</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3 h-3" />
+                        <span>Kopieren</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+                {mode === 'teacher' && (
+                  <div className="text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-md px-2.5 py-1.5 font-medium">
+                    Tipp: Du kannst dich oben mit <strong>Fach + E-Mail + Nachname-Passwort</strong> über{' '}
+                    <strong>„Als Lehrer anmelden“</strong> sofort anmelden – dafür ist keine Google-Freischaltung nötig.
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
 
@@ -596,6 +711,23 @@ export function LoginView({
             </div>
           )}
 
+          {mode === 'teacher' && (
+            <label className="flex items-start gap-2.5 px-3 py-2.5 rounded-xl bg-emerald-50/75 border border-emerald-200 text-xs text-[#0b2545] cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={connectGoogleWithTeacher}
+                onChange={(e) => setConnectGoogleWithTeacher(e.target.checked)}
+                className="mt-0.5 w-4 h-4 rounded border-emerald-400 text-[#0d9488] focus:ring-[#0d9488]"
+              />
+              <span>
+                <strong>Google-Konto direkt mitverbinden</strong>{' '}
+                <span className="text-slate-600">
+                  (empfohlen – dann sieht der Admin sofort deinen Avatar &amp; deine Aktivität)
+                </span>
+              </span>
+            </label>
+          )}
+
           <button
             type="submit"
             id="login-submit-btn"
@@ -611,7 +743,9 @@ export function LoginView({
               : mode === 'admin'
               ? 'Als Admin anmelden'
               : mode === 'teacher'
-              ? 'Als Lehrer anmelden'
+              ? connectGoogleWithTeacher
+                ? 'Mit Google & Lehrer-Passwort anmelden'
+                : 'Nur mit Lehrer-Passwort anmelden'
               : 'Anmelden'}
           </button>
 
