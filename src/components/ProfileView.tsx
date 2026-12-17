@@ -3,12 +3,15 @@ import { GraduationCap } from 'lucide-react';
 import {
   ADMIN_PORTRAIT_ID,
   ADMIN_PORTRAIT_IMAGE,
+  ANATOMIE_PORTRAIT_ID,
+  ANATOMIE_PORTRAIT_IMAGE,
   AVATAR_EYES,
   AVATAR_HAIRS,
   AVATAR_MOUTHS,
   AVATAR_OUTFITS,
 } from '../constants/assets';
 import { TEACHER_SUBJECT_OPTIONS } from '../constants/subjects';
+import { setManualAnatomieCustomAvatarPreference } from '../services/firestoreService';
 import type { AvatarConfig, PublicProfile, TeacherSubjectId } from '../types';
 import { BLUEPRINT_LIMITS, mapFirebaseAuthError, validateUsernameInput } from '../utils/validation';
 import { AvatarCanvas } from './AvatarCanvas';
@@ -20,6 +23,7 @@ interface ProfileViewProps {
   isAdmin: boolean;
   isCloudAdmin?: boolean;
   isTeacher?: boolean;
+  teacherSubject?: TeacherSubjectId | null;
   linkedGoogleEmail?: string | null;
   isEarlyAccess?: boolean;
   isTeacherSession?: boolean;
@@ -44,6 +48,7 @@ export function ProfileView({
   isAdmin,
   isCloudAdmin = isAdmin,
   isTeacher = false,
+  teacherSubject: activeTeacherSubject = null,
   linkedGoogleEmail = null,
   isEarlyAccess = false,
   isTeacherSession = false,
@@ -52,12 +57,23 @@ export function ProfileView({
   onActivateTeacher,
   onSaveProfile,
 }: ProfileViewProps) {
-  const resolveInitialMode = (): AvatarConfig['avatarMode'] =>
-    isCloudAdmin &&
-    profile.avatarMode === 'portrait' &&
-    profile.avatarPortraitId === ADMIN_PORTRAIT_ID
-      ? 'portrait'
-      : 'custom';
+  const canUseAnatomiePortrait =
+    activeTeacherSubject === 'anatomie' ||
+    profile.avatarPortraitId === ANATOMIE_PORTRAIT_ID;
+
+  const resolveInitialMode = (): AvatarConfig['avatarMode'] => {
+    if (
+      isCloudAdmin &&
+      profile.avatarMode === 'portrait' &&
+      profile.avatarPortraitId === ADMIN_PORTRAIT_ID
+    ) {
+      return 'portrait';
+    }
+    if (profile.avatarPortraitId === ANATOMIE_PORTRAIT_ID) {
+      return isCloudAdmin ? 'portrait' : 'custom';
+    }
+    return 'custom';
+  };
 
   const [username, setUsername] = useState(profile.username);
   const [draftAvatar, setDraftAvatar] = useState<AvatarConfig>(() => ({
@@ -81,13 +97,16 @@ export function ProfileView({
 
   useEffect(() => {
     setUsername(profile.username);
+    const nextMode: AvatarConfig['avatarMode'] =
+      isCloudAdmin &&
+      profile.avatarMode === 'portrait' &&
+      profile.avatarPortraitId === ADMIN_PORTRAIT_ID
+        ? 'portrait'
+        : profile.avatarPortraitId === ANATOMIE_PORTRAIT_ID && isCloudAdmin
+        ? 'portrait'
+        : 'custom';
     setDraftAvatar({
-      avatarMode:
-        isCloudAdmin &&
-        profile.avatarMode === 'portrait' &&
-        profile.avatarPortraitId === ADMIN_PORTRAIT_ID
-          ? 'portrait'
-          : 'custom',
+      avatarMode: nextMode,
       avatarOutfit: profile.avatarOutfit,
       avatarHair: profile.avatarHair,
       avatarEyes: profile.avatarEyes,
@@ -146,12 +165,22 @@ export function ProfileView({
       isCloudAdmin &&
       draftAvatar.avatarMode === 'portrait' &&
       draftAvatar.avatarPortraitId === ADMIN_PORTRAIT_ID;
+    const useAnatomiePortrait =
+      !useAdminPortrait &&
+      canUseAnatomiePortrait &&
+      draftAvatar.avatarPortraitId === ANATOMIE_PORTRAIT_ID;
 
     const finalAvatar: AvatarConfig = useAdminPortrait
       ? {
           ...draftAvatar,
           avatarMode: 'portrait',
           avatarPortraitId: ADMIN_PORTRAIT_ID,
+        }
+      : useAnatomiePortrait
+      ? {
+          ...draftAvatar,
+          avatarMode: isCloudAdmin ? 'portrait' : 'custom',
+          avatarPortraitId: ANATOMIE_PORTRAIT_ID,
         }
       : {
           ...draftAvatar,
@@ -172,6 +201,12 @@ export function ProfileView({
         } catch {
           // ignore localStorage errors
         }
+      }
+      if (canUseAnatomiePortrait && profile.uid) {
+        setManualAnatomieCustomAvatarPreference(
+          profile.uid,
+          finalAvatar.avatarPortraitId !== ANATOMIE_PORTRAIT_ID
+        );
       }
       await onSaveProfile(username.trim(), finalAvatar);
       setSaveSuccess(true);
@@ -207,13 +242,16 @@ export function ProfileView({
 
     return items.map((part) => {
       const selected =
-        draftAvatar.avatarMode === 'custom' && currentValue === part.id;
+        draftAvatar.avatarMode === 'custom' &&
+        draftAvatar.avatarPortraitId !== ANATOMIE_PORTRAIT_ID &&
+        currentValue === part.id;
 
       const handleSelect = () => {
         setSaveSuccess(false);
         setDraftAvatar((prev) => ({
           ...prev,
           avatarMode: 'custom',
+          avatarPortraitId: 'portrait_smile',
           ...(category === 'outfit' ? { avatarOutfit: part.id } : {}),
           ...(category === 'hair' ? { avatarHair: part.id } : {}),
           ...(category === 'eyes' ? { avatarEyes: part.id } : {}),
@@ -410,11 +448,94 @@ export function ProfileView({
               </div>
             )}
 
-            {isCloudAdmin &&
-            draftAvatar.avatarMode === 'portrait' &&
-            draftAvatar.avatarPortraitId === ADMIN_PORTRAIT_ID ? (
+            {!isCloudAdmin && canUseAnatomiePortrait && (
+              <div className="mb-5 p-3.5 rounded-2xl border border-[#d8e6df] bg-[#f4f7f6]/70">
+                <div className="text-xs font-bold text-[#0b2545] mb-2.5">
+                  Anatomie Charakter-Avatar oder Baukasten wählen
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    id="anatomie-portrait-mode-btn"
+                    onClick={() => {
+                      setSaveSuccess(false);
+                      setDraftAvatar((prev) => ({
+                        ...prev,
+                        avatarMode: 'custom',
+                        avatarPortraitId: ANATOMIE_PORTRAIT_ID,
+                      }));
+                    }}
+                    className={`flex items-center gap-3 p-2.5 rounded-xl border-2 text-left transition-all cursor-pointer ${
+                      draftAvatar.avatarPortraitId === ANATOMIE_PORTRAIT_ID
+                        ? 'border-[#16a34a] bg-emerald-50/80 ring-2 ring-[#16a34a]/20'
+                        : 'border-[#d8e6df] bg-white hover:border-[#0d9488]'
+                    }`}
+                  >
+                    <img
+                      src={ANATOMIE_PORTRAIT_IMAGE}
+                      alt="Anatomie Charakter-Avatar"
+                      referrerPolicy="no-referrer"
+                      className="w-12 h-12 rounded-xl object-cover object-top border border-slate-200 shrink-0 bg-white"
+                    />
+                    <div className="min-w-0">
+                      <div className="text-xs sm:text-sm font-bold text-[#0b2545]">
+                        Anatomie Charakter-Avatar
+                      </div>
+                      <div className="text-[11px] text-slate-500">
+                        Exklusives Anatomie-Charakterbild
+                      </div>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    id="anatomie-custom-builder-btn"
+                    onClick={() => {
+                      setSaveSuccess(false);
+                      setDraftAvatar((prev) => ({
+                        ...prev,
+                        avatarMode: 'custom',
+                        avatarPortraitId: 'portrait_smile',
+                      }));
+                    }}
+                    className={`flex items-center gap-3 p-2.5 rounded-xl border-2 text-left transition-all cursor-pointer ${
+                      draftAvatar.avatarPortraitId !== ANATOMIE_PORTRAIT_ID
+                        ? 'border-[#16a34a] bg-emerald-50/80 ring-2 ring-[#16a34a]/20'
+                        : 'border-[#d8e6df] bg-white hover:border-[#0d9488]'
+                    }`}
+                  >
+                    <AvatarCanvas
+                      avatar={{
+                        ...draftAvatar,
+                        avatarMode: 'custom',
+                        avatarPortraitId: 'portrait_smile',
+                      }}
+                      square
+                      className="w-12 h-12 shrink-0"
+                    />
+                    <div className="min-w-0">
+                      <div className="text-xs sm:text-sm font-bold text-[#0b2545]">
+                        Baukasten-Charakter
+                      </div>
+                      <div className="text-[11px] text-slate-500">
+                        Outfit, Haare, Augen &amp; Mund
+                      </div>
+                    </div>
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {(isCloudAdmin &&
+              draftAvatar.avatarMode === 'portrait' &&
+              draftAvatar.avatarPortraitId === ADMIN_PORTRAIT_ID) ? (
               <div className="rounded-2xl border border-emerald-200 bg-emerald-50/60 p-4 text-xs sm:text-sm text-emerald-950">
                 Dein exklusiver <strong>Admin Custom-Avatar</strong> ist aktiv und wird für alle im Klassen-Chat sowie in deinem Profil angezeigt. Klicke oben auf „Baukasten-Charakter“, falls du ihn manuell anpassen möchtest.
+              </div>
+            ) : canUseAnatomiePortrait &&
+              draftAvatar.avatarPortraitId === ANATOMIE_PORTRAIT_ID ? (
+              <div className="rounded-2xl border border-emerald-200 bg-emerald-50/60 p-4 text-xs sm:text-sm text-emerald-950">
+                Dein exklusiver <strong>Anatomie Charakter-Avatar</strong> ist aktiv und wird in deinem Profil, im Klassen-Chat sowie in der Admin-Übersicht angezeigt. Klicke oben auf „Baukasten-Charakter“, falls du ihn manuell anpassen möchtest.
               </div>
             ) : (
               <>

@@ -11,11 +11,17 @@ import {
   updateProfile,
   type User,
 } from 'firebase/auth';
-import { ADMIN_PORTRAIT_ID, DEFAULT_AVATAR } from '../constants/assets';
+import {
+  ADMIN_PORTRAIT_ID,
+  ANATOMIE_PORTRAIT_ID,
+  DEFAULT_AVATAR,
+} from '../constants/assets';
 import { auth, googleProvider } from '../firebase';
 import {
+  assignAnatomieTeacherAvatar,
   checkIsAdmin,
   ensureUserProfile,
+  hasManualAnatomieCustomAvatarPreference,
   logActivity,
   markDashboardTourSeen as markDashboardTourSeenInDb,
   recordActiveDuration,
@@ -50,6 +56,7 @@ const EARLY_ACCESS_PROFILE: PublicProfile = {
 };
 
 function buildTeacherProfile(session: TeacherSessionInfo): PublicProfile {
+  const isAnatomie = session.subject === 'anatomie';
   return {
     uid: session.uid,
     username: session.teacherName.slice(0, 24) || 'Lehrkraft',
@@ -57,7 +64,7 @@ function buildTeacherProfile(session: TeacherSessionInfo): PublicProfile {
     titleGlow: 'glow-cyber',
     ...DEFAULT_AVATAR,
     avatarMode: 'portrait',
-    avatarPortraitId: ADMIN_PORTRAIT_ID,
+    avatarPortraitId: isAnatomie ? ANATOMIE_PORTRAIT_ID : ADMIN_PORTRAIT_ID,
   };
 }
 
@@ -128,6 +135,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const registeringRef = useRef(false);
   const teacherConnectingRef = useRef(false);
   const earlyAccessRef = useRef(false);
+  const firebaseIsAdminRef = useRef(false);
   const teacherSessionRef = useRef<TeacherSessionInfo | null>(null);
   const directoryFetchRef = useRef<Promise<TeacherDirectoryMap> | null>(null);
   const hydratingByUidRef = useRef<Map<string, Promise<void>>>(new Map());
@@ -135,6 +143,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     profileRef.current = profile;
   }, [profile]);
+
+  useEffect(() => {
+    firebaseIsAdminRef.current = firebaseIsAdmin;
+  }, [firebaseIsAdmin]);
 
   const flushActiveDuration = useCallback(async () => {
     const uid = activeUidRef.current;
@@ -182,9 +194,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       } = await ensureUserProfile(firebaseUser, resolvedPreferredName, adminFlag);
       if (auth.currentUser?.uid !== firebaseUser.uid) return;
 
+      let effectiveProfile = prof;
+      if (
+        teacherSessionRef.current?.subject === 'anatomie' &&
+        !adminFlag &&
+        !hasManualAnatomieCustomAvatarPreference(firebaseUser.uid) &&
+        prof.avatarPortraitId !== ANATOMIE_PORTRAIT_ID
+      ) {
+        effectiveProfile = {
+          ...prof,
+          avatarMode: 'custom',
+          avatarPortraitId: ANATOMIE_PORTRAIT_ID,
+        };
+        void assignAnatomieTeacherAvatar(firebaseUser.uid, false);
+      }
+
       const effectiveSanction =
         adminFlag || Boolean(teacherSessionRef.current) ? DEFAULT_SANCTION : nextSanction;
-      setProfile(prof);
+      firebaseIsAdminRef.current = adminFlag;
+      setProfile(effectiveProfile);
       setFirebaseIsAdmin(adminFlag);
       setSanction(effectiveSanction);
       setDashboardTourSeen(Boolean(seenFromDb));
@@ -594,18 +622,36 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         throw new Error(data.error || 'Lehrer-Anmeldung fehlgeschlagen.');
       }
 
+      const verifiedSession = data.session;
       const nextDir: TeacherDirectoryMap = data.directory || {};
 
       earlyAccessRef.current = false;
       setIsEarlyAccess(false);
-      teacherSessionRef.current = data.session;
+      teacherSessionRef.current = verifiedSession;
       setTeacherAuthToken(data.token);
-      setTeacherSession(data.session);
+      setTeacherSession(verifiedSession);
       setSanction(DEFAULT_SANCTION);
       setDashboardTourSeen(true);
 
-      if (!auth.currentUser?.emailVerified) {
-        setProfile(buildTeacherProfile(data.session));
+      const currentFirebaseUser = auth.currentUser;
+      if (!currentFirebaseUser?.emailVerified) {
+        setProfile(buildTeacherProfile(verifiedSession));
+      } else if (
+        verifiedSession.subject === 'anatomie' &&
+        !firebaseIsAdminRef.current &&
+        !hasManualAnatomieCustomAvatarPreference(currentFirebaseUser.uid)
+      ) {
+        const uid = currentFirebaseUser.uid;
+        setProfile((prev) =>
+          prev
+            ? {
+                ...prev,
+                avatarMode: 'custom',
+                avatarPortraitId: ANATOMIE_PORTRAIT_ID,
+              }
+            : buildTeacherProfile(verifiedSession)
+        );
+        void assignAnatomieTeacherAvatar(uid, false);
       }
       return nextDir;
     },

@@ -56,6 +56,7 @@ import type {
 import { AdminMediaHubView } from './AdminMediaHubView';
 import { AiAssistantWindow } from './AiAssistantWindow';
 import { AiNoticeModal } from './AiNoticeModal';
+import { AnatomieWelcomeModal } from './AnatomieWelcomeModal';
 import { AvatarCanvas } from './AvatarCanvas';
 import { BrandLogo } from './BrandLogo';
 import { ChatView } from './ChatView';
@@ -84,11 +85,17 @@ import {
   readLocalNotesList,
   saveLocalNote,
 } from '../utils/mitschriftStore';
-import { safeGetLocal, safeSetLocal } from '../utils/storage';
+import {
+  safeGetLocal,
+  safeGetSession,
+  safeSetLocal,
+  safeSetSession,
+} from '../utils/storage';
 import { isUnauthorizedDomainError, mapFirebaseAuthError } from '../utils/validation';
 import { preloadLoadingBackdrops } from '../game/spriteLoader';
 
 const DASH_TOUR_SEEN_PREFIX = '3bt1_tour_dash_seen_';
+const ANATOMIE_WELCOME_SEEN_PREFIX = '3bt1_anatomie_welcome_seen_';
 
 export function Dashboard() {
   const {
@@ -138,6 +145,7 @@ export function Dashboard() {
   const [publicMaterials, setPublicMaterials] = useState<AdminMaterialItem[]>([]);
   const [teacherDirectory, setTeacherDirectory] = useState<TeacherDirectoryMap>({});
   const [aiNoticeOpen, setAiNoticeOpen] = useState(false);
+  const [anatomieWelcomeOpen, setAnatomieWelcomeOpen] = useState(false);
 
   const [ownNotes, setOwnNotes] = useState<StudentNoteDoc[]>([]);
   const [classNotes, setClassNotes] = useState<StudentNoteDoc[]>([]);
@@ -339,9 +347,24 @@ export function Dashboard() {
     loadStudentNotes,
   ]);
 
+  // Show bespoke animated welcome strictly when logging into Anatomie teacher access
+  useEffect(() => {
+    if (!isTeacher || teacherSession?.subject !== 'anatomie') {
+      setAnatomieWelcomeOpen(false);
+      return;
+    }
+    const sessionKey = `${ANATOMIE_WELCOME_SEEN_PREFIX}${teacherSession.iatMs}`;
+    if (safeGetSession(sessionKey) === '1') {
+      return;
+    }
+    setTourActive(false);
+    setAnatomieWelcomeOpen(true);
+  }, [isTeacher, teacherSession]);
+
   // Auto-start dashboard tutorial strictly once per account on first login
   useEffect(() => {
     if ((!user && !isEarlyAccess && !isTeacher) || !profile) return;
+    if (isTeacher && teacherSession?.subject === 'anatomie') return;
     safeSetLocal('3bt1_tour_login_seen', '1');
 
     const params = new URLSearchParams(window.location.search);
@@ -1116,6 +1139,7 @@ export function Dashboard() {
             isAdmin={isAdmin}
             isCloudAdmin={hasCloudAdminAccess}
             isTeacher={isTeacher}
+            teacherSubject={teacherSession?.subject || null}
             linkedGoogleEmail={user?.email || null}
             isEarlyAccess={isEarlyAccess}
             isTeacherSession={isTeacher && !user}
@@ -1475,6 +1499,44 @@ export function Dashboard() {
         open={assistantOpen}
         onClose={() => setAssistantOpen(false)}
         onCaptureContextImage={activeMitschrift ? assistantCaptureFn : null}
+      />
+
+      <AnatomieWelcomeModal
+        open={
+          anatomieWelcomeOpen &&
+          isTeacher &&
+          teacherSession?.subject === 'anatomie'
+        }
+        teacherName={teacherSession?.teacherName}
+        onClose={() => {
+          if (teacherSession?.subject === 'anatomie') {
+            safeSetSession(
+              `${ANATOMIE_WELCOME_SEEN_PREFIX}${teacherSession.iatMs}`,
+              '1'
+            );
+          }
+          setAnatomieWelcomeOpen(false);
+        }}
+        onOpenTests={() => {
+          if (teacherSession?.subject === 'anatomie') {
+            safeSetSession(
+              `${ANATOMIE_WELCOME_SEEN_PREFIX}${teacherSession.iatMs}`,
+              '1'
+            );
+          }
+          setAnatomieWelcomeOpen(false);
+          setActiveView('tests');
+        }}
+        onOpenUpload={() => {
+          if (teacherSession?.subject === 'anatomie') {
+            safeSetSession(
+              `${ANATOMIE_WELCOME_SEEN_PREFIX}${teacherSession.iatMs}`,
+              '1'
+            );
+          }
+          setAnatomieWelcomeOpen(false);
+          setActiveView('upload');
+        }}
       />
 
       <TourOverlay

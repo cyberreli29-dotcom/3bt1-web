@@ -19,7 +19,11 @@ import {
 import type { User } from 'firebase/auth';
 import { auth, db, handleFirestoreError, OperationType } from '../firebase';
 import { BOOTSTRAPPED_ADMIN_EMAIL } from '../constants/subjects';
-import { ADMIN_PORTRAIT_ID, DEFAULT_AVATAR } from '../constants/assets';
+import {
+  ADMIN_PORTRAIT_ID,
+  ANATOMIE_PORTRAIT_ID,
+  DEFAULT_AVATAR,
+} from '../constants/assets';
 import type {
   ActivityEventType,
   ActivityLogItem,
@@ -97,6 +101,34 @@ function hasManualCustomAvatarPreference(uid: string): boolean {
     );
   } catch {
     return false;
+  }
+}
+
+export function hasManualAnatomieCustomAvatarPreference(uid: string): boolean {
+  try {
+    return (
+      typeof window !== 'undefined' &&
+      Boolean(window.localStorage?.getItem(`3bt1_anatomie_avatar_manual_custom_${uid}`))
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function setManualAnatomieCustomAvatarPreference(
+  uid: string,
+  manual: boolean
+): void {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return;
+    const key = `3bt1_anatomie_avatar_manual_custom_${uid}`;
+    if (manual) {
+      window.localStorage.setItem(key, '1');
+    } else {
+      window.localStorage.removeItem(key);
+    }
+  } catch {
+    // ignore storage errors
   }
 }
 
@@ -191,6 +223,7 @@ export async function ensureUserProfile(
     const shouldAssignAdminAvatar =
       isAdmin &&
       existingProfile.avatarPortraitId !== ADMIN_PORTRAIT_ID &&
+      existingProfile.avatarPortraitId !== ANATOMIE_PORTRAIT_ID &&
       !hasManualCustomAvatarPreference(user.uid);
 
     if (shouldAssignAdminAvatar) {
@@ -293,6 +326,25 @@ export async function ensureUserProfile(
   };
 }
 
+export async function assignAnatomieTeacherAvatar(
+  uid: string,
+  isAdmin = false
+): Promise<void> {
+  if (!auth.currentUser || auth.currentUser.uid !== uid || !auth.currentUser.emailVerified) {
+    return;
+  }
+  const path = `publicProfiles/${uid}`;
+  try {
+    await updateDoc(doc(db, 'publicProfiles', uid), {
+      avatarMode: isAdmin ? 'portrait' : 'custom',
+      avatarPortraitId: ANATOMIE_PORTRAIT_ID,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    console.warn('Anatomie-Avatar konnte nicht gespeichert werden:', error);
+  }
+}
+
 export async function updateOwnProfile(
   uid: string,
   username: string,
@@ -304,16 +356,22 @@ export async function updateOwnProfile(
     isAdmin &&
     avatar.avatarMode === 'portrait' &&
     avatar.avatarPortraitId === ADMIN_PORTRAIT_ID;
+  const useAnatomiePortrait =
+    !useAdminPortrait && avatar.avatarPortraitId === ANATOMIE_PORTRAIT_ID;
   const path = `publicProfiles/${uid}`;
   try {
     await updateDoc(doc(db, 'publicProfiles', uid), {
       username: cleanName,
-      avatarMode: useAdminPortrait ? 'portrait' : 'custom',
+      avatarMode: useAdminPortrait || (isAdmin && useAnatomiePortrait) ? 'portrait' : 'custom',
       avatarOutfit: avatar.avatarOutfit.slice(0, 32),
       avatarHair: avatar.avatarHair.slice(0, 32),
       avatarEyes: avatar.avatarEyes.slice(0, 32),
       avatarMouth: avatar.avatarMouth.slice(0, 32),
-      avatarPortraitId: useAdminPortrait ? ADMIN_PORTRAIT_ID : 'portrait_smile',
+      avatarPortraitId: useAdminPortrait
+        ? ADMIN_PORTRAIT_ID
+        : useAnatomiePortrait
+        ? ANATOMIE_PORTRAIT_ID
+        : 'portrait_smile',
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
@@ -770,6 +828,8 @@ export async function sendClassChatMessage(input: {
     Boolean(input.isAdmin) &&
     input.profile.avatarMode === 'portrait' &&
     input.profile.avatarPortraitId === ADMIN_PORTRAIT_ID;
+  const useAnatomiePortrait =
+    !useAdminPortrait && input.profile.avatarPortraitId === ANATOMIE_PORTRAIT_ID;
 
   try {
     await setDoc(doc(db, 'chatMessages', messageId), {
@@ -779,12 +839,16 @@ export async function sendClassChatMessage(input: {
       authorTitle: cleanTitle,
       authorTitleGlow: cleanTitle ? input.profile.titleGlow || '' : '',
       authorIsAdmin: Boolean(input.isAdmin),
-      avatarMode: useAdminPortrait ? 'portrait' : 'custom',
+      avatarMode: useAdminPortrait || (Boolean(input.isAdmin) && useAnatomiePortrait) ? 'portrait' : 'custom',
       avatarOutfit: (input.profile.avatarOutfit || DEFAULT_AVATAR.avatarOutfit).slice(0, 32),
       avatarHair: (input.profile.avatarHair || DEFAULT_AVATAR.avatarHair).slice(0, 32),
       avatarEyes: (input.profile.avatarEyes || DEFAULT_AVATAR.avatarEyes).slice(0, 32),
       avatarMouth: (input.profile.avatarMouth || DEFAULT_AVATAR.avatarMouth).slice(0, 32),
-      avatarPortraitId: useAdminPortrait ? ADMIN_PORTRAIT_ID : 'portrait_smile',
+      avatarPortraitId: useAdminPortrait
+        ? ADMIN_PORTRAIT_ID
+        : useAnatomiePortrait
+        ? ANATOMIE_PORTRAIT_ID
+        : 'portrait_smile',
       text: cleanText,
       createdAt: serverTimestamp(),
     });
@@ -852,6 +916,8 @@ export async function upsertGameLeaderboardEntry(input: {
     Boolean(input.isAdmin) &&
     input.profile.avatarMode === 'portrait' &&
     input.profile.avatarPortraitId === ADMIN_PORTRAIT_ID;
+  const useAnatomiePortrait =
+    !useAdminPortrait && input.profile.avatarPortraitId === ANATOMIE_PORTRAIT_ID;
 
   const docRef = doc(db, 'gameLeaderboard', entryId);
 
@@ -868,12 +934,16 @@ export async function upsertGameLeaderboardEntry(input: {
       titleText: cleanTitle,
       titleGlow: (cleanTitle ? input.profile.titleGlow || '' : '') as GlowStyleId,
       isAdmin: Boolean(input.isAdmin),
-      avatarMode: useAdminPortrait ? 'portrait' : 'custom',
+      avatarMode: useAdminPortrait || (Boolean(input.isAdmin) && useAnatomiePortrait) ? 'portrait' : 'custom',
       avatarOutfit: (input.profile.avatarOutfit || DEFAULT_AVATAR.avatarOutfit).slice(0, 32),
       avatarHair: (input.profile.avatarHair || DEFAULT_AVATAR.avatarHair).slice(0, 32),
       avatarEyes: (input.profile.avatarEyes || DEFAULT_AVATAR.avatarEyes).slice(0, 32),
       avatarMouth: (input.profile.avatarMouth || DEFAULT_AVATAR.avatarMouth).slice(0, 32),
-      avatarPortraitId: useAdminPortrait ? ADMIN_PORTRAIT_ID : 'portrait_smile',
+      avatarPortraitId: useAdminPortrait
+        ? ADMIN_PORTRAIT_ID
+        : useAnatomiePortrait
+        ? ANATOMIE_PORTRAIT_ID
+        : 'portrait_smile',
       updatedAt: serverTimestamp(),
     };
 
