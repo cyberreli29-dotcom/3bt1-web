@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   BookOpen,
+  CheckCircle2,
   Inbox,
   Info,
   LogOut,
@@ -81,6 +82,7 @@ import {
   saveLocalNote,
 } from '../utils/mitschriftStore';
 import { safeGetLocal, safeSetLocal } from '../utils/storage';
+import { mapFirebaseAuthError } from '../utils/validation';
 import { preloadLoadingBackdrops } from '../game/spriteLoader';
 
 const DASH_TOUR_SEEN_PREFIX = '3bt1_tour_dash_seen_';
@@ -91,8 +93,11 @@ export function Dashboard() {
     isEarlyAccess,
     isTeacher,
     teacherSession,
+    teacherGoogleWarning,
+    dismissTeacherGoogleWarning,
     profile,
     isAdmin,
+    hasCloudAdminAccess,
     dashboardTourSeen,
     markDashboardTourSeen,
     fetchTeacherDirectory,
@@ -119,6 +124,7 @@ export function Dashboard() {
     name: string;
   } | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [linkingGoogle, setLinkingGoogle] = useState(false);
   const [tourActive, setTourActive] = useState(false);
   const [gameOpen, setGameOpen] = useState(false);
   const [gameInitialUnitId, setGameInitialUnitId] = useState<string>('all');
@@ -192,17 +198,17 @@ export function Dashboard() {
     }
     setDonationsLoading(true);
     try {
-      const items = await fetchDonations(user.uid, isAdmin);
+      const items = await fetchDonations(user.uid, hasCloudAdminAccess);
       setDonations(items);
     } catch {
       setActionError('Spenden konnten nicht geladen werden.');
     } finally {
       setDonationsLoading(false);
     }
-  }, [user, isAdmin]);
+  }, [user, hasCloudAdminAccess]);
 
   const loadAdminUsers = useCallback(async () => {
-    if (!isAdmin || !user) return;
+    if (!hasCloudAdminAccess || !user) return;
     setUsersLoading(true);
     setLogsLoading(true);
     try {
@@ -218,7 +224,7 @@ export function Dashboard() {
       setUsersLoading(false);
       setLogsLoading(false);
     }
-  }, [isAdmin, user]);
+  }, [hasCloudAdminAccess, user]);
 
   const loadPublicMaterials = useCallback(async () => {
     const items = await fetchPublicMaterials();
@@ -237,7 +243,7 @@ export function Dashboard() {
 
       const [remoteOwn, remoteClass] = await Promise.all([
         fetchOwnStudentNotes(user.uid).catch(() => [] as StudentNoteDoc[]),
-        isAdmin
+        hasCloudAdminAccess
           ? fetchAllStudentNotesForAdmin().catch(() => [] as StudentNoteDoc[])
           : Promise.resolve([] as StudentNoteDoc[]),
       ]);
@@ -257,7 +263,7 @@ export function Dashboard() {
       );
       setOwnNotes(mergedOwn);
 
-      if (isAdmin) {
+      if (hasCloudAdminAccess) {
         const mergedClass = new Map<string, StudentNoteDoc>();
         for (const c of remoteClass) mergedClass.set(c.id, c);
         for (const o of mergedOwn) {
@@ -277,7 +283,7 @@ export function Dashboard() {
     } finally {
       setNotesLoading(false);
     }
-  }, [user, isAdmin]);
+  }, [user, hasCloudAdminAccess]);
 
   useEffect(() => {
     preloadLoadingBackdrops();
@@ -288,7 +294,7 @@ export function Dashboard() {
     if (isAdmin) {
       void fetchTeacherDirectory().then(setTeacherDirectory).catch(() => {});
     }
-    if (isAdmin && user) {
+    if (hasCloudAdminAccess && user) {
       void loadAdminUsers();
     }
   }, [
@@ -299,6 +305,7 @@ export function Dashboard() {
     loadAdminUsers,
     fetchTeacherDirectory,
     isAdmin,
+    hasCloudAdminAccess,
     user,
   ]);
 
@@ -307,7 +314,7 @@ export function Dashboard() {
     if (activeView === 'users') {
       void fetchTeacherDirectory().then(setTeacherDirectory).catch(() => {});
     }
-    if (!user) return;
+    if (!user || !hasCloudAdminAccess) return;
     if (activeView === 'inbox') {
       void loadDonations();
     } else if (activeView === 'users') {
@@ -318,6 +325,7 @@ export function Dashboard() {
   }, [
     activeView,
     isAdmin,
+    hasCloudAdminAccess,
     user,
     fetchTeacherDirectory,
     loadDonations,
@@ -523,11 +531,24 @@ export function Dashboard() {
     }
   };
 
+  const handleLinkGoogle = async () => {
+    if (linkingGoogle) return;
+    setActionError(null);
+    setLinkingGoogle(true);
+    try {
+      await loginWithGoogle();
+    } catch (err) {
+      setActionError(mapFirebaseAuthError(err));
+    } finally {
+      setLinkingGoogle(false);
+    }
+  };
+
   const handleToggleDonationStatus = async (
     donationId: string,
     nextStatus: 'open' | 'done'
   ) => {
-    if (!user || !isAdmin) return;
+    if (!user || !hasCloudAdminAccess) return;
     setActionError(null);
     try {
       await updateDonationStatus(donationId, nextStatus);
@@ -547,7 +568,7 @@ export function Dashboard() {
       throw new Error('Zum dauerhaften Speichern wird ein Account benötigt.');
     }
     setActionError(null);
-    await updateOwnProfile(user.uid, newUsername, avatar, isAdmin);
+    await updateOwnProfile(user.uid, newUsername, avatar, hasCloudAdminAccess);
     void logActivity({
       actorUid: user.uid,
       actorName: newUsername.trim() || profile.username,
@@ -556,7 +577,7 @@ export function Dashboard() {
       details: 'Profil & Avatar aktualisiert',
     });
     await reloadProfile();
-    if (isAdmin) {
+    if (hasCloudAdminAccess) {
       await loadAdminUsers();
     }
   };
@@ -568,7 +589,7 @@ export function Dashboard() {
     titleGlow: GlowStyleId,
     makeAdmin: boolean
   ) => {
-    if (!isAdmin || !user) return;
+    if (!hasCloudAdminAccess || !user) return;
     setActionError(null);
     await adminUpdateUserProfile(targetUid, username, titleText, titleGlow);
     await adminSetRole(targetUid, makeAdmin, user.uid);
@@ -595,7 +616,7 @@ export function Dashboard() {
     timeoutMinutes: number | null,
     reason: string
   ) => {
-    if (!isAdmin || !user) return;
+    if (!hasCloudAdminAccess || !user) return;
     setActionError(null);
     await adminModerateUser(targetUid, status, timeoutMinutes, reason);
     const eventType =
@@ -683,7 +704,7 @@ export function Dashboard() {
     };
     saveLocalNote(updatedLocal, pages);
     setOwnNotes((prev) => [updatedLocal, ...prev.filter((n) => n.id !== note.id)]);
-    if (isAdmin) {
+    if (hasCloudAdminAccess) {
       setClassNotes((prev) => [updatedLocal, ...prev.filter((n) => n.id !== note.id)]);
     }
 
@@ -699,7 +720,7 @@ export function Dashboard() {
         });
         saveLocalNote(savedCloud, pages);
         setOwnNotes((prev) => [savedCloud, ...prev.filter((n) => n.id !== note.id)]);
-        if (isAdmin) {
+        if (hasCloudAdminAccess) {
           setClassNotes((prev) => [savedCloud, ...prev.filter((n) => n.id !== note.id)]);
         }
       } catch {
@@ -939,6 +960,41 @@ export function Dashboard() {
           )}
         </nav>
 
+        {teacherGoogleWarning && (
+          <div
+            role="status"
+            className="mb-5 flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs sm:text-sm font-semibold"
+          >
+            <span>{teacherGoogleWarning}</span>
+            <button
+              type="button"
+              onClick={dismissTeacherGoogleWarning}
+              aria-label="Hinweis schließen"
+              className="p-1 hover:bg-amber-100 rounded-lg cursor-pointer shrink-0"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+
+        {isTeacher && !user && (
+          <div className="mb-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3.5 rounded-2xl bg-emerald-50/85 border border-emerald-200 text-[#0b2545]">
+            <div className="text-xs sm:text-sm leading-relaxed">
+              <strong className="text-[#0f766e]">Lehrer-Zugang aktiv:</strong>{' '}
+              Verbinde jetzt einmalig dein Google-Konto, damit der Admin deinen{' '}
+              <strong>Avatar &amp; deine Aktivität</strong> sieht.
+            </div>
+            <button
+              type="button"
+              disabled={linkingGoogle}
+              onClick={() => void handleLinkGoogle()}
+              className="inline-flex items-center justify-center min-h-[40px] px-4 rounded-xl bg-[#0b2545] hover:bg-[#133868] text-white text-xs sm:text-sm font-semibold cursor-pointer shrink-0 whitespace-nowrap disabled:opacity-60"
+            >
+              {linkingGoogle ? 'Verbinde...' : 'Mit Google verbinden'}
+            </button>
+          </div>
+        )}
+
         {actionError && (
           <div
             role="alert"
@@ -961,6 +1017,7 @@ export function Dashboard() {
             tests={tests}
             loading={testsLoading}
             isAdmin={isAdmin}
+            canViewClassNotes={hasCloudAdminAccess}
             ownNotes={ownNotes}
             classNotes={classNotes}
             notesLoading={notesLoading}
@@ -978,7 +1035,7 @@ export function Dashboard() {
           <ChatView
             userUid={user?.uid || null}
             profile={profile}
-            isAdmin={isAdmin}
+            isAdmin={hasCloudAdminAccess}
             isEarlyAccess={isEarlyAccess}
             onRequestLogin={logout}
           />
@@ -1002,6 +1059,9 @@ export function Dashboard() {
             profile={profile}
             email={user?.email || teacherSession?.email || 'Early-Access (ohne Account)'}
             isAdmin={isAdmin}
+            isCloudAdmin={hasCloudAdminAccess}
+            isTeacher={isTeacher}
+            linkedGoogleEmail={user?.email || null}
             isEarlyAccess={isEarlyAccess}
             isTeacherSession={isTeacher && !user}
             onRequestLogin={logout}
@@ -1010,7 +1070,7 @@ export function Dashboard() {
           />
         )}
 
-        {activeView === 'inbox' && isAdmin && user && (
+        {activeView === 'inbox' && hasCloudAdminAccess && user && (
           <InboxView
             donations={donations}
             loading={donationsLoading}
@@ -1024,36 +1084,67 @@ export function Dashboard() {
           />
         )}
 
-        {activeView === 'inbox' && isAdmin && !user && isTeacher && (
-          <section className="bg-white rounded-3xl p-6 sm:p-8 border border-[#d8e6df] shadow-sm max-w-2xl mx-auto text-center space-y-4">
-            <div className="w-14 h-14 mx-auto rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-[#0d9488]">
-              <Inbox className="w-7 h-7" />
-            </div>
-            <h2 className="font-display text-xl font-bold text-[#0b2545]">
-              Cloud-Konto für Einsendungen verknüpfen
-            </h2>
-            <p className="text-sm text-slate-600 leading-relaxed">
-              Dein Lehrer-Zugang (<strong>{teacherSession?.email}</strong>) hat bereits volle Server-Rechte für{' '}
-              <strong>MP3 &amp; Upload</strong> (Dateien, Audios, PowerPoint-Folien und PDFs).
-              Um zusätzlich geschützte Schüler-Einsendungen aus der Cloud abzurufen, verknüpfe einmalig dein Google-Konto oder ein E-Mail-Konto mit derselben Adresse.
-            </p>
-            <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
-              <button
-                type="button"
-                onClick={() => void loginWithGoogle()}
-                className="inline-flex items-center justify-center min-h-[44px] px-5 rounded-xl bg-[#0b2545] hover:bg-[#133868] text-white text-sm font-semibold cursor-pointer"
-              >
-                Mit Google-Konto verbinden
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveView('upload')}
-                className="inline-flex items-center justify-center min-h-[44px] px-5 rounded-xl border border-[#d8e6df] bg-[#f4f7f6] hover:border-[#0d9488] text-[#0b2545] text-sm font-semibold cursor-pointer"
-              >
-                Direkt zu MP3 &amp; Upload
-              </button>
-            </div>
-          </section>
+        {activeView === 'inbox' && isAdmin && !hasCloudAdminAccess && (
+          user ? (
+            <section className="bg-white rounded-3xl p-6 sm:p-8 border border-[#d8e6df] shadow-sm max-w-2xl mx-auto text-center space-y-4">
+              <div className="w-14 h-14 mx-auto rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-[#16a34a]">
+                <CheckCircle2 className="w-7 h-7" />
+              </div>
+              <h2 className="font-display text-xl font-bold text-[#0b2545]">
+                Google-Konto verbunden ({user.email})
+              </h2>
+              <p className="text-sm text-slate-600 leading-relaxed">
+                Dein Profil, dein <strong>Avatar</strong> und deine <strong>Aktivität</strong> sind jetzt für den Admin sichtbar! Unter{' '}
+                <strong>Mein Profil</strong> kannst du deinen Charakter anpassen und unter <strong>MP3 &amp; Upload</strong> Materialien hochladen. Für den Vollzugriff auf alle Schüler-Einsendungen kann dir der Admin zusätzlich Cloud-Admin-Rechte freischalten.
+              </p>
+              <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setActiveView('profile')}
+                  className="inline-flex items-center justify-center min-h-[44px] px-5 rounded-xl bg-[#0b2545] hover:bg-[#133868] text-white text-sm font-semibold cursor-pointer"
+                >
+                  Profil &amp; Avatar anpassen
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveView('upload')}
+                  className="inline-flex items-center justify-center min-h-[44px] px-5 rounded-xl border border-[#d8e6df] bg-[#f4f7f6] hover:border-[#0d9488] text-[#0b2545] text-sm font-semibold cursor-pointer"
+                >
+                  Direkt zu MP3 &amp; Upload
+                </button>
+              </div>
+            </section>
+          ) : (
+            <section className="bg-white rounded-3xl p-6 sm:p-8 border border-[#d8e6df] shadow-sm max-w-2xl mx-auto text-center space-y-4">
+              <div className="w-14 h-14 mx-auto rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-[#0d9488]">
+                <Inbox className="w-7 h-7" />
+              </div>
+              <h2 className="font-display text-xl font-bold text-[#0b2545]">
+                Google-Konto für Avatar &amp; Cloud verknüpfen
+              </h2>
+              <p className="text-sm text-slate-600 leading-relaxed">
+                Dein Lehrer-Zugang (<strong>{teacherSession?.email}</strong>) hat bereits volle Server-Rechte für{' '}
+                <strong>MP3 &amp; Upload</strong>. Verbinde einmalig dein Google-Konto, damit dein Avatar &amp; deine Aktivität für den Admin sichtbar werden.
+              </p>
+              <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+                <button
+                  type="button"
+                  disabled={linkingGoogle}
+                  onClick={() => void handleLinkGoogle()}
+                  className="inline-flex items-center justify-center min-h-[44px] px-5 rounded-xl bg-[#0b2545] hover:bg-[#133868] text-white text-sm font-semibold cursor-pointer disabled:opacity-60"
+                >
+                  {linkingGoogle ? 'Verbinde...' : 'Mit Google-Konto verbinden'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveView('upload')}
+                  className="inline-flex items-center justify-center min-h-[44px] px-5 rounded-xl border border-[#d8e6df] bg-[#f4f7f6] hover:border-[#0d9488] text-[#0b2545] text-sm font-semibold cursor-pointer"
+                >
+                  Direkt zu MP3 &amp; Upload
+                </button>
+              </div>
+            </section>
+          )
         )}
 
         {activeView === 'upload' && isAdmin && (user || isTeacher) && (
@@ -1063,7 +1154,7 @@ export function Dashboard() {
           />
         )}
 
-        {activeView === 'users' && isAdmin && user && (
+        {activeView === 'users' && hasCloudAdminAccess && user && (
           <UsersAdminView
             users={adminUsers}
             loading={usersLoading}
@@ -1095,35 +1186,67 @@ export function Dashboard() {
           />
         )}
 
-        {activeView === 'users' && isAdmin && !user && isTeacher && (
-          <section className="bg-white rounded-3xl p-6 sm:p-8 border border-[#d8e6df] shadow-sm max-w-2xl mx-auto text-center space-y-4">
-            <div className="w-14 h-14 mx-auto rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-[#0d9488]">
-              <Users className="w-7 h-7" />
-            </div>
-            <h2 className="font-display text-xl font-bold text-[#0b2545]">
-              Cloud-Konto für Accounts &amp; Log verknüpfen
-            </h2>
-            <p className="text-sm text-slate-600 leading-relaxed">
-              Dein Lehrer-Zugang (<strong>{teacherSession?.email}</strong>) ist aktiv und ermöglicht dir sofort alle Uploads unter{' '}
-              <strong>MP3 &amp; Upload</strong>. Für die Benutzer- und Aktivitätsverwaltung aus der Cloud melde dich zusätzlich einmalig über Google mit deiner hinterlegten Lehrer-E-Mail an.
-            </p>
-            <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
-              <button
-                type="button"
-                onClick={() => void loginWithGoogle()}
-                className="inline-flex items-center justify-center min-h-[44px] px-5 rounded-xl bg-[#0b2545] hover:bg-[#133868] text-white text-sm font-semibold cursor-pointer"
-              >
-                Mit Google-Konto verbinden
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveView('upload')}
-                className="inline-flex items-center justify-center min-h-[44px] px-5 rounded-xl border border-[#d8e6df] bg-[#f4f7f6] hover:border-[#0d9488] text-[#0b2545] text-sm font-semibold cursor-pointer"
-              >
-                Direkt zu MP3 &amp; Upload
-              </button>
-            </div>
-          </section>
+        {activeView === 'users' && isAdmin && !hasCloudAdminAccess && (
+          user ? (
+            <section className="bg-white rounded-3xl p-6 sm:p-8 border border-[#d8e6df] shadow-sm max-w-2xl mx-auto text-center space-y-4">
+              <div className="w-14 h-14 mx-auto rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-[#16a34a]">
+                <CheckCircle2 className="w-7 h-7" />
+              </div>
+              <h2 className="font-display text-xl font-bold text-[#0b2545]">
+                Google-Konto verbunden ({user.email})
+              </h2>
+              <p className="text-sm text-slate-600 leading-relaxed">
+                Dein Avatar und deine Aktivität sind für den Haupt-Admin in{' '}
+                <strong>Accounts &amp; Log</strong> jetzt sichtbar. Um selbst alle Klassen-Accounts und das Aktivitätsprotokoll einzusehen, kann dir der Haupt-Admin dort zusätzlich Cloud-Admin-Rechte aktivieren.
+              </p>
+              <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setActiveView('profile')}
+                  className="inline-flex items-center justify-center min-h-[44px] px-5 rounded-xl bg-[#0b2545] hover:bg-[#133868] text-white text-sm font-semibold cursor-pointer"
+                >
+                  Mein Profil &amp; Avatar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveView('upload')}
+                  className="inline-flex items-center justify-center min-h-[44px] px-5 rounded-xl border border-[#d8e6df] bg-[#f4f7f6] hover:border-[#0d9488] text-[#0b2545] text-sm font-semibold cursor-pointer"
+                >
+                  Direkt zu MP3 &amp; Upload
+                </button>
+              </div>
+            </section>
+          ) : (
+            <section className="bg-white rounded-3xl p-6 sm:p-8 border border-[#d8e6df] shadow-sm max-w-2xl mx-auto text-center space-y-4">
+              <div className="w-14 h-14 mx-auto rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-[#0d9488]">
+                <Users className="w-7 h-7" />
+              </div>
+              <h2 className="font-display text-xl font-bold text-[#0b2545]">
+                Google-Konto für Avatar &amp; Aktivität verbinden
+              </h2>
+              <p className="text-sm text-slate-600 leading-relaxed">
+                Dein Lehrer-Zugang (<strong>{teacherSession?.email}</strong>) ermöglicht dir bereits alle Uploads unter{' '}
+                <strong>MP3 &amp; Upload</strong>. Verbinde jetzt dein Google-Konto, damit der Admin deinen Avatar und deine Aktivität in der Übersicht sieht.
+              </p>
+              <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+                <button
+                  type="button"
+                  disabled={linkingGoogle}
+                  onClick={() => void handleLinkGoogle()}
+                  className="inline-flex items-center justify-center min-h-[44px] px-5 rounded-xl bg-[#0b2545] hover:bg-[#133868] text-white text-sm font-semibold cursor-pointer disabled:opacity-60"
+                >
+                  {linkingGoogle ? 'Verbinde...' : 'Mit Google-Konto verbinden'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveView('upload')}
+                  className="inline-flex items-center justify-center min-h-[44px] px-5 rounded-xl border border-[#d8e6df] bg-[#f4f7f6] hover:border-[#0d9488] text-[#0b2545] text-sm font-semibold cursor-pointer"
+                >
+                  Direkt zu MP3 &amp; Upload
+                </button>
+              </div>
+            </section>
+          )
         )}
       </main>
 

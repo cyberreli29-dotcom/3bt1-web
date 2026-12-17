@@ -41,6 +41,7 @@ interface TestsViewProps {
   tests: TestItem[];
   loading: boolean;
   isAdmin?: boolean;
+  canViewClassNotes?: boolean;
   ownNotes?: StudentNoteDoc[];
   classNotes?: StudentNoteDoc[];
   notesLoading?: boolean;
@@ -162,6 +163,7 @@ export function TestsView({
   tests,
   loading,
   isAdmin = false,
+  canViewClassNotes = isAdmin,
   ownNotes = [],
   classNotes = [],
   notesLoading = false,
@@ -192,8 +194,8 @@ export function TestsView({
   );
 
   const subjectClassNotes = useMemo(
-    () => (isAdmin ? filterNotesBySubject(classNotes, selectedSubject) : []),
-    [isAdmin, classNotes, selectedSubject]
+    () => (canViewClassNotes ? filterNotesBySubject(classNotes, selectedSubject) : []),
+    [canViewClassNotes, classNotes, selectedSubject]
   );
 
   const playableUnits = useMemo(
@@ -504,7 +506,7 @@ export function TestsView({
         )}
 
         {/* Admin: alle Schüler-Mitschriften in diesem Fach einsehen */}
-        {isAdmin && (
+        {canViewClassNotes && (
           <div className="pt-4 border-t border-slate-100 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">

@@ -3,7 +3,7 @@ import { Camera, X } from 'lucide-react';
 import { SUBJECTS, SUBJECT_MAP } from '../constants/subjects';
 import type { DonationItem, SubjectId } from '../types';
 import { compressImageFile } from '../utils/imageCompress';
-import { BLUEPRINT_LIMITS, validateDonationInput } from '../utils/validation';
+import { BLUEPRINT_LIMITS, mapFirebaseAuthError, validateDonationInput } from '../utils/validation';
 import { MascotAvatar } from './MascotAvatar';
 
 interface DonateViewProps {
@@ -35,8 +35,22 @@ export function DonateView({
   const [note, setNote] = useState('');
   const [images, setImages] = useState<string[]>([]);
   const [submitting, setSubmitting] = useState(false);
+  const [linkingGoogle, setLinkingGoogle] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState(false);
+
+  const handleLinkGoogleClick = async () => {
+    if (!onLinkGoogle || linkingGoogle) return;
+    setErrorMsg(null);
+    setLinkingGoogle(true);
+    try {
+      await onLinkGoogle();
+    } catch (err) {
+      setErrorMsg(mapFirebaseAuthError(err));
+    } finally {
+      setLinkingGoogle(false);
+    }
+  };
 
   const handleFiles = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files || []);
@@ -147,15 +161,21 @@ export function DonateView({
             </h3>
             <p className="text-sm text-slate-600 max-w-md mx-auto leading-relaxed">
               Als Lehrkraft kannst du MP3s, PDFs und PowerPoint-Dateien direkt unter{' '}
-              <strong>MP3 &amp; Upload</strong> bereitstellen. Für Schüler-Spenden über die Cloud kannst du optional dein Google-Konto verknüpfen.
+              <strong>MP3 &amp; Upload</strong> bereitstellen. Verbinde optional dein Google-Konto, damit dein Avatar &amp; deine Aktivität für den Admin sichtbar sind.
             </p>
+            {errorMsg && (
+              <div className="px-4 py-2.5 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs sm:text-sm font-semibold">
+                {errorMsg}
+              </div>
+            )}
             {onLinkGoogle && (
               <button
                 type="button"
-                onClick={() => void onLinkGoogle()}
-                className="inline-flex items-center justify-center min-h-[44px] px-6 rounded-xl bg-[#0b2545] hover:bg-[#133868] text-white text-sm font-semibold cursor-pointer"
+                disabled={linkingGoogle}
+                onClick={() => void handleLinkGoogleClick()}
+                className="inline-flex items-center justify-center min-h-[44px] px-6 rounded-xl bg-[#0b2545] hover:bg-[#133868] text-white text-sm font-semibold cursor-pointer disabled:opacity-60"
               >
-                Mit Google-Konto verbinden
+                {linkingGoogle ? 'Verbinde...' : 'Mit Google-Konto verbinden'}
               </button>
             )}
           </div>

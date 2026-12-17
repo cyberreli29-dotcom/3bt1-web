@@ -172,7 +172,10 @@ export function mapFirebaseAuthError(error: unknown): string {
     case 'auth/too-many-requests':
       return 'Zu viele Versuche. Bitte warte kurz und versuche es erneut.';
     case 'auth/popup-closed-by-user':
+    case 'auth/cancelled-popup-request':
       return 'Google-Anmeldung wurde abgebrochen.';
+    case 'auth/popup-blocked':
+      return 'Das Google-Anmeldefenster wurde vom Browser blockiert. Bitte erlaube Pop-ups für diese Seite und versuche es erneut.';
     case 'auth/operation-not-allowed':
       return 'E-Mail/Passwort-Login ist in der Firebase Console noch nicht aktiviert (Authentication → Sign-in method → E-Mail/Passwort aktivieren).';
     case 'auth/unauthorized-domain':

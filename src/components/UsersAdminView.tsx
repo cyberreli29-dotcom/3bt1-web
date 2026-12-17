@@ -575,6 +575,7 @@ export function UsersAdminView({
 }: UsersAdminViewProps) {
   const [subTab, setSubTab] = useState<'users' | 'activity'>('users');
   const [accountSearch, setAccountSearch] = useState('');
+  const [accountFilter, setAccountFilter] = useState<'all' | 'teachers'>('all');
   const [logSearch, setLogSearch] = useState('');
   const [eventFilter, setEventFilter] = useState<
     'all' | 'logins' | 'actions' | 'moderation'
@@ -591,6 +592,23 @@ export function UsersAdminView({
     }
     return map;
   }, [teacherDirectory]);
+
+  const usersByEmail = useMemo(() => {
+    const map = new Map<string, AdminUserEntry>();
+    for (const entry of users) {
+      const normalized = entry.email.trim().toLowerCase();
+      if (!normalized) continue;
+      const existing = map.get(normalized);
+      if (
+        !existing ||
+        (entry.lastActiveAtMs ?? entry.lastLoginAtMs ?? 0) >
+          (existing.lastActiveAtMs ?? existing.lastLoginAtMs ?? 0)
+      ) {
+        map.set(normalized, entry);
+      }
+    }
+    return map;
+  }, [users]);
 
   const logsByUid = useMemo(() => {
     const map = new Map<string, ActivityLogItem[]>();
@@ -628,14 +646,19 @@ export function UsersAdminView({
 
   const filteredUsers = useMemo(() => {
     const q = accountSearch.trim().toLowerCase();
-    if (!q) return users;
-    return users.filter(
-      (u) =>
+    return users.filter((u) => {
+      if (accountFilter === 'teachers') {
+        const matched = teacherSubjectsByEmail.get(u.email.trim().toLowerCase());
+        if (!matched || matched.length === 0) return false;
+      }
+      if (!q) return true;
+      return (
         u.profile.username.toLowerCase().includes(q) ||
         u.email.toLowerCase().includes(q) ||
         u.profile.titleText.toLowerCase().includes(q)
-    );
-  }, [users, accountSearch]);
+      );
+    });
+  }, [users, accountSearch, accountFilter, teacherSubjectsByEmail]);
 
   const filteredLogs = useMemo(() => {
     const q = logSearch.trim().toLowerCase();
@@ -753,26 +776,67 @@ export function UsersAdminView({
       <div className="bg-white border border-[#d8e6df] rounded-2xl p-4 sm:p-5 mb-5 shadow-xs">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 mb-3">
           <h3 className="text-sm font-bold text-[#0b2545]">
-            Verknüpfte Lehrer-Zugänge (Admin-Rechte)
+            Verknüpfte Lehrer-Zugänge &amp; Avatare
           </h3>
           <span className="text-[11px] text-slate-500">
-            E-Mail wird pro Fach einmalig hinterlegt &amp; gespeichert
+            Zeigt verbundene Google-Konten mit Avatar &amp; Live-Aktivität
           </span>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
           {TEACHER_SUBJECT_OPTIONS.map((opt) => {
-            const entry = teacherDirectory[opt.id];
+            const dirEntry = teacherDirectory[opt.id];
+            const matchedUser = dirEntry?.email
+              ? usersByEmail.get(dirEntry.email.trim().toLowerCase())
+              : undefined;
+            const activity = matchedUser
+              ? formatRelativeActivity(matchedUser.lastActiveAtMs)
+              : null;
             return (
               <div
                 key={opt.id}
-                className="rounded-xl border border-[#d8e6df] bg-[#f4f7f6]/70 px-3 py-2.5 flex flex-col gap-0.5"
+                className="rounded-xl border border-[#d8e6df] bg-[#f4f7f6]/70 px-3 py-2.5 flex items-center gap-3"
               >
-                <div className="text-xs font-bold text-[#0b2545]">{opt.label}</div>
-                <div className="text-xs text-slate-600 break-all">
-                  {entry?.email ? (
-                    <span className="font-semibold text-[#0f766e]">{entry.email}</span>
-                  ) : (
-                    <span className="text-slate-400">Noch keine E-Mail verknüpft</span>
+                {matchedUser && (
+                  <AvatarCanvas
+                    avatar={matchedUser.profile}
+                    className="w-10 h-10 shrink-0"
+                  />
+                )}
+                <div className="min-w-0 flex-1 flex flex-col gap-0.5">
+                  <div className="flex items-center justify-between gap-1.5">
+                    <span className="text-xs font-bold text-[#0b2545] truncate">
+                      {opt.label}
+                    </span>
+                    {matchedUser && activity && (
+                      <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[#0f766e] shrink-0">
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full ${
+                            activity.isOnline ? 'bg-emerald-500' : 'bg-slate-400'
+                          }`}
+                        />
+                        <span>{activity.label}</span>
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-xs text-slate-600 break-all">
+                    {dirEntry?.email ? (
+                      <span className="font-semibold text-[#0f766e]">
+                        {matchedUser
+                          ? `${matchedUser.profile.username} · ${dirEntry.email}`
+                          : dirEntry.email}
+                      </span>
+                    ) : (
+                      <span className="text-slate-400">Noch keine E-Mail verknüpft</span>
+                    )}
+                  </div>
+                  {dirEntry?.email && (
+                    <div className="text-[10px] text-slate-500">
+                      {matchedUser
+                        ? `${matchedUser.loginCount}× Logins · ${formatDurationGerman(
+                            matchedUser.totalSeconds
+                          )}`
+                        : 'Google-Konto noch nicht verbunden'}
+                    </div>
                   )}
                 </div>
               </div>
@@ -823,13 +887,39 @@ export function UsersAdminView({
           </div>
         ) : (
           <div className="space-y-4">
-            <input
-              type="search"
-              value={accountSearch}
-              onChange={(e) => setAccountSearch(e.target.value)}
-              placeholder="Account nach Name, E-Mail oder Titel suchen..."
-              className="w-full min-h-[44px] px-3.5 py-2 border border-slate-300 rounded-xl text-sm bg-white focus:outline-none focus:border-[#0d9488]"
-            />
+            <div className="flex flex-col sm:flex-row gap-2.5">
+              <input
+                type="search"
+                value={accountSearch}
+                onChange={(e) => setAccountSearch(e.target.value)}
+                placeholder="Account nach Name, E-Mail oder Titel suchen..."
+                className="flex-1 min-h-[44px] px-3.5 py-2 border border-slate-300 rounded-xl text-sm bg-white focus:outline-none focus:border-[#0d9488]"
+              />
+              <div className="flex gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setAccountFilter('all')}
+                  className={`min-h-[44px] px-3.5 rounded-xl text-xs font-bold border cursor-pointer transition-colors ${
+                    accountFilter === 'all'
+                      ? 'bg-[#0b2545] text-white border-[#0b2545]'
+                      : 'bg-white text-[#0b2545] border-[#d8e6df] hover:bg-emerald-50'
+                  }`}
+                >
+                  Alle ({users.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAccountFilter('teachers')}
+                  className={`min-h-[44px] px-3.5 rounded-xl text-xs font-bold border cursor-pointer transition-colors ${
+                    accountFilter === 'teachers'
+                      ? 'bg-[#0d9488] text-white border-[#0d9488]'
+                      : 'bg-white text-[#0b2545] border-[#d8e6df] hover:bg-emerald-50'
+                  }`}
+                >
+                  Lehrkräfte
+                </button>
+              </div>
+            </div>
             {filteredUsers.length === 0 ? (
               <div className="bg-white border-2 border-dashed border-[#d8e6df] rounded-2xl p-8 text-center text-slate-500 text-sm">
                 Kein Account passend zu „{accountSearch}“ gefunden.

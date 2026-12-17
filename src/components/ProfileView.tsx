@@ -8,7 +8,7 @@ import {
   AVATAR_OUTFITS,
 } from '../constants/assets';
 import type { AvatarConfig, PublicProfile } from '../types';
-import { BLUEPRINT_LIMITS, validateUsernameInput } from '../utils/validation';
+import { BLUEPRINT_LIMITS, mapFirebaseAuthError, validateUsernameInput } from '../utils/validation';
 import { AvatarCanvas } from './AvatarCanvas';
 import { MascotAvatar } from './MascotAvatar';
 
@@ -16,6 +16,9 @@ interface ProfileViewProps {
   profile: PublicProfile;
   email: string;
   isAdmin: boolean;
+  isCloudAdmin?: boolean;
+  isTeacher?: boolean;
+  linkedGoogleEmail?: string | null;
   isEarlyAccess?: boolean;
   isTeacherSession?: boolean;
   onRequestLogin?: () => void;
@@ -36,6 +39,9 @@ export function ProfileView({
   profile,
   email,
   isAdmin,
+  isCloudAdmin = isAdmin,
+  isTeacher = false,
+  linkedGoogleEmail = null,
   isEarlyAccess = false,
   isTeacherSession = false,
   onRequestLogin,
@@ -43,7 +49,7 @@ export function ProfileView({
   onSaveProfile,
 }: ProfileViewProps) {
   const resolveInitialMode = (): AvatarConfig['avatarMode'] =>
-    isAdmin &&
+    isCloudAdmin &&
     profile.avatarMode === 'portrait' &&
     profile.avatarPortraitId === ADMIN_PORTRAIT_ID
       ? 'portrait'
@@ -60,6 +66,7 @@ export function ProfileView({
   }));
   const [activeTab, setActiveTab] = useState<EditorTab>('outfit');
   const [saving, setSaving] = useState(false);
+  const [linkingGoogle, setLinkingGoogle] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -67,7 +74,7 @@ export function ProfileView({
     setUsername(profile.username);
     setDraftAvatar({
       avatarMode:
-        isAdmin &&
+        isCloudAdmin &&
         profile.avatarMode === 'portrait' &&
         profile.avatarPortraitId === ADMIN_PORTRAIT_ID
           ? 'portrait'
@@ -78,7 +85,21 @@ export function ProfileView({
       avatarMouth: profile.avatarMouth,
       avatarPortraitId: profile.avatarPortraitId,
     });
-  }, [profile, isAdmin]);
+  }, [profile, isCloudAdmin]);
+
+  const handleLinkGoogleClick = async () => {
+    if (!onLinkGoogle || linkingGoogle) return;
+    setErrorMsg(null);
+    setSaveSuccess(false);
+    setLinkingGoogle(true);
+    try {
+      await onLinkGoogle();
+    } catch (err) {
+      setErrorMsg(mapFirebaseAuthError(err));
+    } finally {
+      setLinkingGoogle(false);
+    }
+  };
 
   const handleSave = async () => {
     setErrorMsg(null);
@@ -90,7 +111,7 @@ export function ProfileView({
     }
 
     const useAdminPortrait =
-      isAdmin &&
+      isCloudAdmin &&
       draftAvatar.avatarMode === 'portrait' &&
       draftAvatar.avatarPortraitId === ADMIN_PORTRAIT_ID;
 
@@ -108,7 +129,7 @@ export function ProfileView({
 
     setSaving(true);
     try {
-      if (isAdmin && profile.uid) {
+      if (isCloudAdmin && profile.uid) {
         try {
           const prefKey = `3bt1_admin_avatar_manual_custom_${profile.uid}`;
           if (finalAvatar.avatarMode === 'custom') {
@@ -221,9 +242,9 @@ export function ProfileView({
             </div>
           )}
           <div className="text-xs text-slate-500 break-all">
-            {isTeacherSession
-              ? 'Lehrer-Zugang (Admin-Rechte) · '
-              : isAdmin
+            {isTeacher || isTeacherSession
+              ? 'Lehrer-Zugang · '
+              : isCloudAdmin
               ? 'Admin-Account · '
               : ''}
             {email}
@@ -243,6 +264,14 @@ export function ProfileView({
           {errorMsg && (
             <div className="mb-5 px-4 py-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm font-semibold">
               {errorMsg}
+            </div>
+          )}
+
+          {isTeacher && linkedGoogleEmail && (
+            <div className="mb-5 px-4 py-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-950 text-xs sm:text-sm">
+              <strong>Google-Konto verbunden ({linkedGoogleEmail}):</strong> Dein
+              gespeicherter Avatar und deine Aktivität sind für den Admin im Bereich{' '}
+              <strong>Accounts &amp; Log</strong> sichtbar.
             </div>
           )}
 
@@ -272,7 +301,7 @@ export function ProfileView({
               Charakter personalisieren
             </span>
 
-            {isAdmin && (
+            {isCloudAdmin && (
               <div className="mb-5 p-3.5 rounded-2xl border border-[#d8e6df] bg-[#f4f7f6]/70">
                 <div className="text-xs font-bold text-[#0b2545] mb-2.5">
                   Admin-Spezial-Avatar oder Baukasten wählen
@@ -349,7 +378,7 @@ export function ProfileView({
               </div>
             )}
 
-            {isAdmin &&
+            {isCloudAdmin &&
             draftAvatar.avatarMode === 'portrait' &&
             draftAvatar.avatarPortraitId === ADMIN_PORTRAIT_ID ? (
               <div className="rounded-2xl border border-emerald-200 bg-emerald-50/60 p-4 text-xs sm:text-sm text-emerald-950">
@@ -408,16 +437,17 @@ export function ProfileView({
           ) : isTeacherSession ? (
             <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <p className="text-xs sm:text-sm text-emerald-950">
-                Du bist über den <strong>Lehrer-Zugang</strong> ({email}) mit vollen Admin-Rechten angemeldet. Um zusätzlich einen eigenen Avatar dauerhaft in der Cloud zu speichern, kannst du optional dein Google-Konto verknüpfen.
+                Du bist über den <strong>Lehrer-Zugang</strong> ({email}) angemeldet. Verbinde jetzt dein Google-Konto, damit der Admin deinen individuellen Avatar und deine Aktivität sieht.
               </p>
               <div className="flex flex-wrap gap-2 shrink-0">
                 {onLinkGoogle && (
                   <button
                     type="button"
-                    onClick={() => void onLinkGoogle()}
-                    className="inline-flex items-center justify-center min-h-[44px] px-4 rounded-xl bg-[#0b2545] hover:bg-[#133868] text-white text-xs sm:text-sm font-semibold cursor-pointer whitespace-nowrap"
+                    disabled={linkingGoogle}
+                    onClick={() => void handleLinkGoogleClick()}
+                    className="inline-flex items-center justify-center min-h-[44px] px-4 rounded-xl bg-[#0b2545] hover:bg-[#133868] text-white text-xs sm:text-sm font-semibold cursor-pointer whitespace-nowrap disabled:opacity-60"
                   >
-                    Mit Google verbinden
+                    {linkingGoogle ? 'Verbinde...' : 'Mit Google verbinden'}
                   </button>
                 )}
               </div>
