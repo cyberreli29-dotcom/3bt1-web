@@ -8,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import express, { type NextFunction, type Request, type Response } from 'express';
+import { WebSocketServer, type WebSocket } from 'ws';
 import { getApp, getApps, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import {
@@ -52,6 +53,14 @@ import {
   verifyTeacherPasscodeAsync,
   verifyTeacherSessionToken,
 } from './server/teacherPolicy.ts';
+import {
+  isValidTafelbildId,
+  sanitizeDeckId,
+  sanitizeSlideQuestionsPayload,
+  validateAndBuildTafelbildDoc,
+} from './server/tafelbildPolicy.ts';
+import { LiveQuizEngine } from './server/liveQuizEngine.ts';
+import type { LessonSlideQuestion, QuizRoomPublicState, TafelbildDoc } from './src/types.ts';
 
 const execFileAsync = promisify(execFile);
 
@@ -61,6 +70,8 @@ const MATERIALS_DIR = path.resolve(ROOT_DIR, 'public', 'assets', 'materials');
 const MATERIALS_MANIFEST_PATH = path.resolve(MATERIALS_DIR, 'materials.manifest.json');
 const TEACHER_DATA_DIR = path.resolve(ROOT_DIR, 'server', 'data');
 const TEACHER_DIRECTORY_PATH = path.resolve(TEACHER_DATA_DIR, 'teacher-emails.json');
+const TAFELBILD_PATH = path.resolve(TEACHER_DATA_DIR, 'tafelbilder.json');
+const LESSON_QUESTIONS_PATH = path.resolve(TEACHER_DATA_DIR, 'lesson-questions.json');
 const DIST_DIR = path.resolve(ROOT_DIR, 'dist');
 const UPLOAD_TMP_ROOT = path.resolve(os.tmpdir(), '3bt1-audio-uploads');
 const MATERIAL_TMP_ROOT = path.resolve(os.tmpdir(), '3bt1-material-uploads');
@@ -228,6 +239,62 @@ async function verifyAdminRequest(req: Request): Promise<VerifiedAdmin> {
   }
 
   return { uid: decoded.uid, email, role: 'admin', matchedTeacherSubjects };
+}
+
+interface VerifiedUserOrTeacher {
+  uid: string;
+  email: string;
+  name: string;
+  isTeacherOrAdmin: boolean;
+}
+
+async function verifyAuthenticatedUserOrTeacher(
+  req: Request
+): Promise<VerifiedUserOrTeacher> {
+  const authHeader = req.headers.authorization || '';
+  const match = /^Bearer\s+(.+)$/i.exec(authHeader.trim());
+  if (!match) {
+    const err = new Error('Anmeldung erforderlich.');
+    (err as Error & { statusCode?: number }).statusCode = 401;
+    throw err;
+  }
+  const idToken = match[1];
+  if (idToken.startsWith(TEACHER_TOKEN_PREFIX)) {
+    const teacher = verifyTeacherSessionToken(idToken, TEACHER_SESSION_SECRET);
+    if (!teacher) {
+      const err = new Error('Lehrer-Sitzung abgelaufen. Bitte neu anmelden.');
+      (err as Error & { statusCode?: number }).statusCode = 401;
+      throw err;
+    }
+    return {
+      uid: teacher.uid,
+      email: teacher.email,
+      name: teacher.teacherName || 'Lehrkraft',
+      isTeacherOrAdmin: true,
+    };
+  }
+
+  let decoded;
+  try {
+    decoded = await getAuth(adminApp).verifyIdToken(idToken);
+  } catch {
+    const err = new Error('Sitzungstoken ungültig oder abgelaufen.');
+    (err as Error & { statusCode?: number }).statusCode = 401;
+    throw err;
+  }
+  const email = (decoded.email || '').trim().toLowerCase();
+  const teacherDir = await readTeacherDirectory();
+  const matched = resolveTeacherSubjectsForEmail(teacherDir, email);
+  const isTeacherOrAdmin = email === BOOTSTRAPPED_ADMIN_EMAIL || matched.length > 0;
+  return {
+    uid: decoded.uid,
+    email,
+    name:
+      (typeof decoded.name === 'string' && decoded.name.trim()) ||
+      email.split('@')[0] ||
+      'Mitglied',
+    isTeacherOrAdmin,
+  };
 }
 
 async function cleanupStaleUploads(): Promise<void> {
@@ -410,6 +477,59 @@ async function writeTeacherDirectory(dir: TeacherDirectoryMap): Promise<TeacherD
     await fsp.writeFile(TEACHER_TMP_DIRECTORY_PATH, serialized, 'utf8').catch(() => {});
   }
   return sanitized;
+}
+
+const TAFELBILD_TMP_PATH = path.resolve(os.tmpdir(), '3bt1-tafelbilder.json');
+const LESSON_QUESTIONS_TMP_PATH = path.resolve(os.tmpdir(), '3bt1-lesson-questions.json');
+
+async function readTafelbilder(): Promise<TafelbildDoc[]> {
+  for (const p of [TAFELBILD_PATH, TAFELBILD_TMP_PATH]) {
+    try {
+      const raw = await fsp.readFile(p, 'utf8');
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed as TafelbildDoc[];
+    } catch {
+      // try next path
+    }
+  }
+  return [];
+}
+
+async function writeTafelbilder(items: TafelbildDoc[]): Promise<void> {
+  const serialized = JSON.stringify(items.slice(0, 120), null, 2);
+  try {
+    await fsp.mkdir(TEACHER_DATA_DIR, { recursive: true });
+    await fsp.writeFile(TAFELBILD_PATH, serialized, 'utf8');
+  } catch {
+    await fsp.writeFile(TAFELBILD_TMP_PATH, serialized, 'utf8').catch(() => {});
+  }
+}
+
+async function readLessonQuestionsMap(): Promise<Record<string, LessonSlideQuestion[]>> {
+  for (const p of [LESSON_QUESTIONS_PATH, LESSON_QUESTIONS_TMP_PATH]) {
+    try {
+      const raw = await fsp.readFile(p, 'utf8');
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return parsed as Record<string, LessonSlideQuestion[]>;
+      }
+    } catch {
+      // try next path
+    }
+  }
+  return {};
+}
+
+async function writeLessonQuestionsMap(
+  map: Record<string, LessonSlideQuestion[]>
+): Promise<void> {
+  const serialized = JSON.stringify(map, null, 2);
+  try {
+    await fsp.mkdir(TEACHER_DATA_DIR, { recursive: true });
+    await fsp.writeFile(LESSON_QUESTIONS_PATH, serialized, 'utf8');
+  } catch {
+    await fsp.writeFile(LESSON_QUESTIONS_TMP_PATH, serialized, 'utf8').catch(() => {});
+  }
 }
 
 function sendAuthOrServerError(res: Response, error: unknown, fallbackMessage: string): void {
@@ -1385,6 +1505,124 @@ async function startServer(): Promise<void> {
     }
   });
 
+  // Unterrichts-Tafelbilder (saved permanently on the website per presentation deck)
+  app.get('/api/lesson/tafelbilder', async (req: Request, res: Response) => {
+    try {
+      res.setHeader('Cache-Control', 'no-store');
+      const deckId = sanitizeDeckId(req.query.deckId);
+      const items = await readTafelbilder();
+      const filtered = deckId ? items.filter((i) => i.deckId === deckId) : items;
+      filtered.sort((a, b) => (b.updatedAtMs || 0) - (a.updatedAtMs || 0));
+      res.json({ items: filtered });
+    } catch (error) {
+      sendAuthOrServerError(res, error, 'Tafelbilder konnten nicht geladen werden.');
+    }
+  });
+
+  app.post(
+    '/api/lesson/tafelbilder',
+    express.json({ limit: '4mb' }),
+    async (req: Request, res: Response) => {
+      try {
+        const caller = await verifyAuthenticatedUserOrTeacher(req);
+        const raw = (req.body && typeof req.body === 'object' ? req.body : {}) as Record<
+          string,
+          unknown
+        >;
+        const items = await readTafelbilder();
+        const existingId = isValidTafelbildId(raw.id) ? raw.id : null;
+        const existing = existingId ? items.find((i) => i.id === existingId) || null : null;
+
+        if (existing && !caller.isTeacherOrAdmin && existing.authorUid !== caller.uid) {
+          res.status(403).json({ error: 'Dieses Tafelbild gehört einem anderen Benutzer.' });
+          return;
+        }
+
+        const built = validateAndBuildTafelbildDoc({
+          raw,
+          authorUid: caller.uid,
+          authorName:
+            typeof raw.authorName === 'string' && raw.authorName.trim()
+              ? raw.authorName.trim()
+              : caller.name,
+          isTeacherCreated: caller.isTeacherOrAdmin,
+          existing,
+        });
+        if (!built.ok) {
+          res.status(400).json({ error: built.error });
+          return;
+        }
+
+        const nextItems = existing
+          ? items.map((item) => (item.id === built.doc.id ? built.doc : item))
+          : [built.doc, ...items];
+        await writeTafelbilder(nextItems);
+        res.status(existing ? 200 : 201).json({ item: built.doc });
+      } catch (error) {
+        sendAuthOrServerError(res, error, 'Tafelbild konnte nicht gespeichert werden.');
+      }
+    }
+  );
+
+  app.delete('/api/lesson/tafelbilder/:id', async (req: Request, res: Response) => {
+    try {
+      const caller = await verifyAuthenticatedUserOrTeacher(req);
+      const { id } = req.params;
+      if (!isValidTafelbildId(id)) {
+        res.status(400).json({ error: 'Ungültige Tafelbild-ID.' });
+        return;
+      }
+      const items = await readTafelbilder();
+      const target = items.find((i) => i.id === id);
+      if (!target) {
+        res.status(404).json({ error: 'Tafelbild nicht gefunden.' });
+        return;
+      }
+      if (!caller.isTeacherOrAdmin && target.authorUid !== caller.uid) {
+        res.status(403).json({ error: 'Keine Berechtigung zum Löschen dieses Tafelbildes.' });
+        return;
+      }
+      await writeTafelbilder(items.filter((i) => i.id !== id));
+      res.json({ ok: true });
+    } catch (error) {
+      sendAuthOrServerError(res, error, 'Tafelbild konnte nicht gelöscht werden.');
+    }
+  });
+
+  // Custom 3-Questions-per-Slide overrides (readable by class, editable by Teachers/Admins)
+  app.get('/api/lesson/slide-questions', async (req: Request, res: Response) => {
+    try {
+      res.setHeader('Cache-Control', 'no-store');
+      const deckId = sanitizeDeckId(req.query.deckId);
+      const map = await readLessonQuestionsMap();
+      res.json({ questions: deckId ? map[deckId] || [] : [] });
+    } catch (error) {
+      sendAuthOrServerError(res, error, 'Folien-Fragen konnten nicht geladen werden.');
+    }
+  });
+
+  app.put(
+    '/api/lesson/slide-questions/:deckId',
+    express.json({ limit: '512kb' }),
+    async (req: Request, res: Response) => {
+      try {
+        await verifyAdminRequest(req);
+        const deckId = sanitizeDeckId(req.params.deckId);
+        if (!deckId) {
+          res.status(400).json({ error: 'Ungültige Präsentations-ID.' });
+          return;
+        }
+        const cleaned = sanitizeSlideQuestionsPayload(req.body?.questions);
+        const map = await readLessonQuestionsMap();
+        map[deckId] = cleaned;
+        await writeLessonQuestionsMap(map);
+        res.json({ questions: cleaned });
+      } catch (error) {
+        sendAuthOrServerError(res, error, 'Folien-Fragen konnten nicht gespeichert werden.');
+      }
+    }
+  );
+
   app.use('/api', (_req: Request, res: Response) => {
     res.status(404).json({ error: 'API-Endpunkt nicht gefunden.' });
   });
@@ -1398,6 +1636,212 @@ async function startServer(): Promise<void> {
   });
 
   const httpServer = http.createServer(app);
+
+  // Authoritative Kahoot-style Live Quiz WebSocket Server (/ws/quiz)
+  const liveQuiz = new LiveQuizEngine();
+  interface QuizSocketClient {
+    ws: WebSocket;
+    roomId: string | null;
+    role: 'host' | 'player' | null;
+    playerId?: string;
+  }
+  const roomClients = new Map<string, Set<QuizSocketClient>>();
+  const quizWss = new WebSocketServer({ noServer: true });
+
+  const attachSocketToRoom = (client: QuizSocketClient, roomId: string) => {
+    if (client.roomId && client.roomId !== roomId) {
+      roomClients.get(client.roomId)?.delete(client);
+    }
+    client.roomId = roomId;
+    if (!roomClients.has(roomId)) {
+      roomClients.set(roomId, new Set());
+    }
+    roomClients.get(roomId)!.add(client);
+  };
+
+  const sendJson = (ws: WebSocket, payload: unknown) => {
+    if (ws.readyState === 1) {
+      ws.send(JSON.stringify(payload));
+    }
+  };
+
+  const broadcastQuizState = (roomId: string, state: QuizRoomPublicState) => {
+    const clients = roomClients.get(roomId);
+    if (!clients) return;
+    const msg = JSON.stringify({ type: 'quiz:state', state });
+    for (const c of clients) {
+      if (c.ws.readyState === 1) {
+        c.ws.send(msg);
+      }
+    }
+  };
+
+  quizWss.on('connection', (ws) => {
+    const client: QuizSocketClient = { ws, roomId: null, role: null };
+
+    ws.on('message', (rawBuf) => {
+      let msg: Record<string, unknown>;
+      try {
+        msg = JSON.parse(rawBuf.toString('utf8')) as Record<string, unknown>;
+      } catch {
+        sendJson(ws, { type: 'quiz:error', error: 'Ungültige Nachricht.' });
+        return;
+      }
+
+      const type = String(msg.type || '');
+      if (type === 'quiz:ping') {
+        sendJson(ws, { type: 'quiz:pong' });
+        return;
+      }
+
+      if (type === 'quiz:create') {
+        const res = liveQuiz.createRoom({
+          password: String(msg.password || ''),
+          deckId: String(msg.deckId || 'lesson'),
+          deckTitle: String(msg.deckTitle || 'Unterrichts-Quiz'),
+          hostName: String(msg.hostName || 'Lehrkraft'),
+          questions: Array.isArray(msg.questions) ? msg.questions : [],
+        });
+        if (!res.ok) {
+          sendJson(ws, { type: 'quiz:error', error: res.error });
+          return;
+        }
+        client.role = 'host';
+        attachSocketToRoom(client, res.room.roomId);
+        sendJson(ws, {
+          type: 'quiz:created',
+          roomId: res.room.roomId,
+          hostSecret: res.hostSecret,
+          state: res.state,
+        });
+        return;
+      }
+
+      if (type === 'quiz:reconnect_host') {
+        const roomId = String(msg.roomId || '');
+        const hostSecret = String(msg.hostSecret || '');
+        const room = liveQuiz.getRoomById(roomId);
+        if (!room || room.hostSecret !== hostSecret) {
+          sendJson(ws, { type: 'quiz:error', error: 'Host-Sitzung nicht gefunden.' });
+          return;
+        }
+        client.role = 'host';
+        attachSocketToRoom(client, room.roomId);
+        sendJson(ws, { type: 'quiz:state', state: liveQuiz.toPublicState(room) });
+        return;
+      }
+
+      if (type === 'quiz:join') {
+        const res = liveQuiz.joinRoomByPassword({
+          password: String(msg.password || ''),
+          playerName: String(msg.playerName || ''),
+          playerId: typeof msg.playerId === 'string' ? msg.playerId : undefined,
+        });
+        if (!res.ok) {
+          sendJson(ws, { type: 'quiz:error', error: res.error });
+          return;
+        }
+        client.role = 'player';
+        client.playerId = res.playerId;
+        attachSocketToRoom(client, res.room.roomId);
+        sendJson(ws, {
+          type: 'quiz:joined',
+          playerId: res.playerId,
+          state: res.state,
+        });
+        broadcastQuizState(res.room.roomId, res.state);
+        return;
+      }
+
+      if (type === 'quiz:start' || type === 'quiz:next') {
+        const roomId = String(msg.roomId || client.roomId || '');
+        const hostSecret = String(msg.hostSecret || '');
+        const res = liveQuiz.startQuestion({
+          roomId,
+          hostSecret,
+          questionIndex:
+            typeof msg.questionIndex === 'number' ? msg.questionIndex : undefined,
+        });
+        if (!res.ok) {
+          sendJson(ws, { type: 'quiz:error', error: res.error });
+          return;
+        }
+        broadcastQuizState(roomId, res.state);
+        return;
+      }
+
+      if (type === 'quiz:answer') {
+        const roomId = String(msg.roomId || client.roomId || '');
+        const playerId = String(msg.playerId || client.playerId || '');
+        const choiceIndex = Number(msg.choiceIndex);
+        const res = liveQuiz.submitAnswer({
+          roomId,
+          playerId,
+          choiceIndex,
+        });
+        if (!res.ok) {
+          sendJson(ws, { type: 'quiz:error', error: res.error });
+          return;
+        }
+        sendJson(ws, {
+          type: 'quiz:answer_result',
+          accepted: res.accepted,
+          correct: res.correct,
+          pointsAwarded: res.pointsAwarded,
+        });
+        broadcastQuizState(roomId, res.state);
+        return;
+      }
+
+      if (type === 'quiz:reveal') {
+        const roomId = String(msg.roomId || client.roomId || '');
+        const hostSecret = String(msg.hostSecret || '');
+        const res = liveQuiz.revealQuestion({ roomId, hostSecret });
+        if (!res.ok) {
+          sendJson(ws, { type: 'quiz:error', error: res.error });
+          return;
+        }
+        broadcastQuizState(roomId, res.state);
+        return;
+      }
+
+      if (type === 'quiz:end') {
+        const roomId = String(msg.roomId || client.roomId || '');
+        const hostSecret = String(msg.hostSecret || '');
+        const res = liveQuiz.endQuiz({ roomId, hostSecret });
+        if (!res.ok) {
+          sendJson(ws, { type: 'quiz:error', error: res.error });
+          return;
+        }
+        broadcastQuizState(roomId, res.state);
+      }
+    });
+
+    ws.on('close', () => {
+      if (client.roomId) {
+        roomClients.get(client.roomId)?.delete(client);
+        if (client.role === 'player' && client.playerId) {
+          const updated = liveQuiz.markPlayerDisconnected(client.roomId, client.playerId);
+          if (updated) {
+            broadcastQuizState(client.roomId, updated);
+          }
+        }
+      }
+    });
+  });
+
+  httpServer.on('upgrade', (req, socket, head) => {
+    try {
+      const parsed = new URL(req.url || '/', 'http://localhost');
+      if (parsed.pathname === '/ws/quiz') {
+        quizWss.handleUpgrade(req, socket, head, (ws) => {
+          quizWss.emit('connection', ws, req);
+        });
+      }
+    } catch {
+      socket.destroy();
+    }
+  });
 
   if (process.env.NODE_ENV !== 'production' && !process.argv.includes('--prod')) {
     app.get(['/sw.js', '/dev-sw.js'], (_req: Request, res: Response) => {
@@ -1426,8 +1870,10 @@ async function startServer(): Promise<void> {
     const vite = await createViteServer({
       server: {
         middlewareMode: true,
-        ws: { server: httpServer },
-        ...(process.env.DISABLE_HMR === 'true' ? { hmr: false } : {}),
+        hmr:
+          process.env.DISABLE_HMR === 'true'
+            ? false
+            : { server: httpServer, path: '/vite-hmr' },
       },
       appType: 'spa',
     });

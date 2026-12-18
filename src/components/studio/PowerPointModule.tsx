@@ -1,4 +1,4 @@
-import React, { memo, useMemo, useState } from 'react';
+import React, { memo, useMemo, useRef, useState } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
@@ -12,33 +12,83 @@ import {
 } from 'lucide-react';
 import { SUBJECT_MAP } from '../../constants/subjects';
 import type { TestItem } from '../../types';
+import type { AdminMaterialItem } from '../../utils/adminMaterialsStore';
 import { attachDraggedAssetToEvent } from '../../utils/assetDragDrop';
 import {
   exportSingleSlidePng,
   exportSlidesAsPptx,
   exportSlidesAsZip,
 } from '../../utils/slideExporter';
+import { resolveStudioSwipeDirection } from '../../utils/studioSwipe';
+import {
+  canPreviewPowerPointMaterial,
+  filterPowerPointMaterialsForUnit,
+} from '../../utils/teacherSubjects';
 import {
   resolveUnitPowerPointSlides,
   type ResolvedPowerPointSlide,
 } from '../../utils/unitSlides';
+import { PowerPointMaterialModal } from '../PowerPointMaterialModal';
 
 interface PowerPointModuleProps {
   test: TestItem;
+  sharedMaterials?: AdminMaterialItem[];
+  allTests?: TestItem[];
 }
 
 export const PowerPointModule = memo(function PowerPointModule({
   test,
+  sharedMaterials = [],
+  allTests = [],
 }: PowerPointModuleProps) {
   const slides = useMemo(() => resolveUnitPowerPointSlides(test), [test]);
+  const uploadedPowerPoints = useMemo(
+    () => filterPowerPointMaterialsForUnit(sharedMaterials, test.id, test.subject, allTests),
+    [sharedMaterials, test.id, test.subject, allTests]
+  );
   const [activeIndex, setActiveIndex] = useState(0);
   const [zoomedSlide, setZoomedSlide] = useState<ResolvedPowerPointSlide | null>(null);
+  const [previewPptxMaterial, setPreviewPptxMaterial] =
+    useState<AdminMaterialItem | null>(null);
   const [exportStatus, setExportStatus] = useState<string | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
+  const slideSwipeOriginRef = useRef<{ x: number; y: number; timeMs: number } | null>(null);
 
   const subjectLabel = SUBJECT_MAP[test.subject]?.label || test.subject;
   const safeIndex = Math.min(activeIndex, Math.max(0, slides.length - 1));
   const currentSlide = slides[safeIndex];
+
+  const handleSlideTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length !== 1) {
+      slideSwipeOriginRef.current = null;
+      return;
+    }
+    slideSwipeOriginRef.current = {
+      x: e.touches[0].clientX,
+      y: e.touches[0].clientY,
+      timeMs: Date.now(),
+    };
+  };
+
+  const handleSlideTouchEnd = (
+    e: React.TouchEvent<HTMLDivElement>,
+    syncZoom = false
+  ) => {
+    const origin = slideSwipeOriginRef.current;
+    slideSwipeOriginRef.current = null;
+    if (!origin || e.changedTouches.length === 0 || slides.length <= 1) return;
+    const dx = e.changedTouches[0].clientX - origin.x;
+    const dy = e.changedTouches[0].clientY - origin.y;
+    const dir = resolveStudioSwipeDirection(dx, dy, Date.now() - origin.timeMs);
+    if (dir === 0) return;
+    const nextIdx = Math.max(0, Math.min(slides.length - 1, safeIndex + dir));
+    if (nextIdx !== safeIndex) {
+      setActiveIndex(nextIdx);
+      if (syncZoom) {
+        setZoomedSlide(slides[nextIdx] || null);
+      }
+    }
+  };
 
   const handleExportPptx = async () => {
     if (slides.length === 0 || exportStatus) return;
@@ -89,17 +139,89 @@ export const PowerPointModule = memo(function PowerPointModule({
     }
   };
 
+  const uploadedDeckBlock =
+    uploadedPowerPoints.length > 0 ? (
+      <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-4 sm:p-5 space-y-3">
+        <div className="flex items-center gap-2.5">
+          <div className="w-9 h-9 rounded-xl bg-amber-100 border border-amber-200 text-amber-800 flex items-center justify-center shrink-0">
+            <Presentation className="w-4 h-4" />
+          </div>
+          <div>
+            <h4 className="font-display text-sm sm:text-base font-bold text-[#0b2545]">
+              Hochgeladene PowerPoint-Dateien der Lehrkraft ({uploadedPowerPoints.length})
+            </h4>
+            <p className="text-xs text-slate-600">
+              Direkt hier im Browser durchblättern oder herunterladen.
+            </p>
+          </div>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          {uploadedPowerPoints.map((item) => {
+            const canPreview = canPreviewPowerPointMaterial(item);
+            return (
+              <div
+                key={`unit-pptx-${item.id}`}
+                className="rounded-xl bg-white border border-amber-200/80 p-3 flex items-center justify-between gap-2.5"
+              >
+                <div className="min-w-0">
+                  <p className="font-display text-xs sm:text-sm font-bold text-[#0b2545] truncate">
+                    {item.title}
+                  </p>
+                  {item.fileName && (
+                    <p className="text-[11px] font-mono text-slate-500 truncate">
+                      {item.fileName}
+                    </p>
+                  )}
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {canPreview && (
+                    <button
+                      type="button"
+                      onClick={() => setPreviewPptxMaterial(item)}
+                      className="inline-flex items-center gap-1 min-h-[38px] px-2.5 rounded-lg bg-[#0b2545] hover:bg-[#133868] text-white text-xs font-bold cursor-pointer"
+                    >
+                      <Presentation className="w-3.5 h-3.5 text-amber-300" />
+                      <span>Folien ansehen</span>
+                    </button>
+                  )}
+                  {item.url && (
+                    <a
+                      href={item.url}
+                      download={item.fileName || undefined}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label={`${item.title} herunterladen`}
+                      className="inline-flex items-center justify-center w-9 h-9 rounded-lg border border-slate-200 hover:border-[#0d9488] bg-slate-50 text-[#0b2545]"
+                    >
+                      <Download className="w-4 h-4 text-[#0d9488]" />
+                    </a>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    ) : null;
+
   if (slides.length === 0) {
     return (
-      <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center">
-        <Presentation className="w-10 h-10 text-slate-300 mx-auto mb-3" />
-        <h3 className="font-display text-lg font-bold text-[#0b2545]">
-          Noch keine PowerPoint-Folien hinterlegt
-        </h3>
-        <p className="text-sm text-slate-500 mt-1">
-          Sobald Folien oder Kapitel in dieser Lerneinheit vorhanden sind, kannst du sie hier
-          ansehen und exportieren.
-        </p>
+      <div className="space-y-4">
+        {uploadedDeckBlock}
+        <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center">
+          <Presentation className="w-10 h-10 text-slate-300 mx-auto mb-3" />
+          <h3 className="font-display text-lg font-bold text-[#0b2545]">
+            Noch keine PowerPoint-Folien hinterlegt
+          </h3>
+          <p className="text-sm text-slate-500 mt-1">
+            Sobald Folien oder Kapitel in dieser Lerneinheit vorhanden sind, kannst du sie hier
+            ansehen und exportieren.
+          </p>
+        </div>
+        <PowerPointMaterialModal
+          material={previewPptxMaterial}
+          onClose={() => setPreviewPptxMaterial(null)}
+        />
       </div>
     );
   }
@@ -110,6 +232,7 @@ export const PowerPointModule = memo(function PowerPointModule({
       data-testid="powerpoint-section"
       className="space-y-5"
     >
+      {uploadedDeckBlock}
       {/* Header & Export Toolbar */}
       <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4 shadow-xs">
         <div className="flex items-start gap-3">
@@ -239,6 +362,9 @@ export const PowerPointModule = memo(function PowerPointModule({
 
           <div
             draggable
+            data-no-studio-swipe="true"
+            onTouchStart={handleSlideTouchStart}
+            onTouchEnd={(e) => handleSlideTouchEnd(e, false)}
             onDragStart={(e) =>
               attachDraggedAssetToEvent(e, {
                 kind: 'slide',
@@ -386,13 +512,18 @@ export const PowerPointModule = memo(function PowerPointModule({
                   type="button"
                   onClick={() => setZoomedSlide(null)}
                   aria-label="Großansicht schließen"
-                  className="w-9 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-[#0b2545] cursor-pointer"
+                  className="w-11 h-11 sm:w-9 sm:h-9 rounded-xl bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-[#0b2545] cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
             </div>
-            <div className="aspect-[16/9] bg-slate-50">
+            <div
+              data-no-studio-swipe="true"
+              onTouchStart={handleSlideTouchStart}
+              onTouchEnd={(e) => handleSlideTouchEnd(e, true)}
+              className="aspect-[16/9] bg-slate-50"
+            >
               <SlideStageContent
                 slide={zoomedSlide}
                 unitTitle={test.title}
@@ -402,6 +533,10 @@ export const PowerPointModule = memo(function PowerPointModule({
           </div>
         </div>
       )}
+      <PowerPointMaterialModal
+        material={previewPptxMaterial}
+        onClose={() => setPreviewPptxMaterial(null)}
+      />
     </section>
   );
 });

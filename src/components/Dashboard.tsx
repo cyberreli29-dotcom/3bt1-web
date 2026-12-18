@@ -9,6 +9,7 @@ import {
   Info,
   LogOut,
   MessageCircle,
+  Presentation,
   Send,
   Sparkles,
   Upload,
@@ -74,6 +75,7 @@ import { TourOverlay } from './TourOverlay';
 import { UsersAdminView } from './UsersAdminView';
 import { BioFlyGameModal } from './game/BioFlyGameModal';
 import { SnakeGameModal } from './game/SnakeGameModal';
+import { UnterrichtView } from './lesson/UnterrichtView';
 import type { StudioStepId } from './studio/LearningUnitStudio';
 import { MitschriftStudioModal } from './studio/MitschriftStudioModal';
 import {
@@ -137,6 +139,7 @@ export function Dashboard() {
 
   const [selectedTest, setSelectedTest] = useState<TestItem | null>(null);
   const [selectedTestStep, setSelectedTestStep] = useState<StudioStepId>('media');
+  const [selectedUnterrichtDeckId, setSelectedUnterrichtDeckId] = useState<string | null>(null);
   const [lightboxSrc, setLightboxSrc] = useState<string | null>(null);
   const [inboxSenderFilter, setInboxSenderFilter] = useState<{
     uid: string;
@@ -483,6 +486,16 @@ export function Dashboard() {
         prefer: 'top',
         title: 'Zusammenfassungen & Mindmaps',
         text: 'Öffne jeden Test für strukturierte Zusammenfassungen, Übungsaufgaben und Mindmaps.',
+      },
+      {
+        target: '#nav-unterricht-btn',
+        mobileTarget: '#mobile-nav-unterricht-btn',
+        mood: 'excited',
+        view: 'tests',
+        prefer: 'bottom',
+        mobilePrefer: 'top',
+        title: 'Unterrichts-Modus & Live-Quiz',
+        text: 'Präsentiere Folien 1:1 mit 3 Fragen pro Folie, Tafelbild-Canvas und Kahoot-Live-Quiz für die Klasse.',
       },
       {
         target: '#nav-chat-btn',
@@ -974,6 +987,21 @@ export function Dashboard() {
 
           <button
             type="button"
+            id="nav-unterricht-btn"
+            data-testid="nav-unterricht-btn"
+            onClick={() => setActiveView('unterricht')}
+            className={`inline-flex items-center justify-start gap-2 px-4 min-h-[44px] rounded-xl text-sm font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
+              activeView === 'unterricht'
+                ? 'bg-[#0b2545] text-white border-[#0b2545] shadow-xs'
+                : 'bg-white text-slate-600 border-[#d8e6df] hover:text-[#0b2545] hover:border-[#0d9488]'
+            }`}
+          >
+            <Presentation className="w-4 h-4 shrink-0" />
+            <span>Unterricht</span>
+          </button>
+
+          <button
+            type="button"
             id="nav-chat-btn"
             onClick={() => setActiveView('chat')}
             className={`inline-flex items-center justify-start gap-2 px-4 min-h-[44px] rounded-xl text-sm font-semibold border transition-colors cursor-pointer whitespace-nowrap ${
@@ -1237,7 +1265,24 @@ export function Dashboard() {
             onMaterialsChanged={loadPublicMaterials}
             sharedMaterials={publicMaterials}
             onSelectTest={handleSelectTest}
+            onOpenUnterricht={(deckId) => {
+              setSelectedUnterrichtDeckId(deckId);
+              setActiveView('unterricht');
+            }}
             onLaunchGame={handleLaunchGame}
+          />
+        )}
+
+        {activeView === 'unterricht' && (
+          <UnterrichtView
+            tests={tests}
+            sharedMaterials={publicMaterials}
+            initialDeckId={selectedUnterrichtDeckId}
+            isTeacherOrAdmin={isAdmin || isTeacher}
+            authorUid={user?.uid || teacherSession?.uid || 'guest'}
+            authorName={profile?.username || teacherSession?.teacherName || 'Schüler'}
+            ownedTeacherSubjects={ownedTeacherSubjects}
+            onOpenTestsView={() => setActiveView('tests')}
           />
         )}
 
@@ -1283,19 +1328,21 @@ export function Dashboard() {
             isCloudAdmin={hasCloudAdminAccess}
             isTeacher={isTeacher}
             teacherSubject={teacherSession?.subject || null}
+            ownedTeacherSubjects={ownedTeacherSubjects}
             linkedGoogleEmail={user?.email || null}
             isEarlyAccess={isEarlyAccess}
             isTeacherSession={isTeacher && !user}
             onRequestLogin={logout}
             onLinkGoogle={loginWithGoogle}
             onActivateTeacher={
-              user && !isTeacher && !hasCloudAdminAccess
+              user && !isEarlyAccess
                 ? async (subject, password) => {
                     const nextDir = await activateTeacherForSignedInUser({
                       subject,
                       password,
                     });
                     setTeacherDirectory(nextDir);
+                    await loadPublicMaterials();
                   }
                 : undefined
             }
@@ -1490,7 +1537,7 @@ export function Dashboard() {
         data-fixed-mobile-nav="true"
         className="md:hidden fixed bottom-0 left-0 right-0 z-30 bg-white/95 backdrop-blur-md border-t border-[#d8e6df] shadow-[0_-4px_16px_rgba(11,37,69,0.06)] pb-[env(safe-area-inset-bottom,0px)]"
       >
-        <div className="grid grid-cols-5 h-15 items-center">
+        <div className="grid grid-cols-6 h-15 items-center">
           <button
             type="button"
             id="mobile-nav-tests-btn"
@@ -1501,6 +1548,18 @@ export function Dashboard() {
           >
             <BookOpen className="w-5 h-5" />
             <span>Tests</span>
+          </button>
+
+          <button
+            type="button"
+            id="mobile-nav-unterricht-btn"
+            onClick={() => setActiveView('unterricht')}
+            className={`h-full flex flex-col items-center justify-center gap-0.5 text-[10px] font-bold cursor-pointer ${
+              activeView === 'unterricht' ? 'text-[#0d9488]' : 'text-slate-500'
+            }`}
+          >
+            <Presentation className="w-5 h-5" />
+            <span>Unterricht</span>
           </button>
 
           <button
@@ -1555,6 +1614,8 @@ export function Dashboard() {
 
       <TestDetailModal
         test={selectedTest}
+        allTests={tests}
+        sharedMaterials={publicMaterials}
         initialStep={selectedTestStep}
         isAdmin={isAdmin}
         onClose={() => setSelectedTest(null)}

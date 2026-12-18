@@ -61,7 +61,16 @@ export type MascotMood =
   | 'excited'
   | 'shy';
 
-export type MainView = 'tests' | 'chat' | 'games' | 'donate' | 'profile' | 'inbox' | 'users' | 'upload';
+export type MainView =
+  | 'tests'
+  | 'unterricht'
+  | 'chat'
+  | 'games'
+  | 'donate'
+  | 'profile'
+  | 'inbox'
+  | 'users'
+  | 'upload';
 
 export interface AvatarConfig {
   avatarMode: AvatarMode;
@@ -587,6 +596,78 @@ export interface TestItem {
   updatedAt?: unknown;
   unit?: LearningUnitContent;
   worksheet?: InteractiveWorksheetContent;
+}
+
+export interface LessonSlideQuestion {
+  id: string;
+  slideNumber: number;
+  prompt: string;
+  options: [string, string, string, string];
+  correctIndex: number;
+  explanation: string;
+  custom?: boolean;
+}
+
+export interface TafelbildDoc {
+  id: string;
+  deckId: string;
+  deckTitle: string;
+  subject: SubjectId;
+  slideNumber: number;
+  title: string;
+  authorUid: string;
+  authorName: string;
+  isTeacherCreated: boolean;
+  pages: MitschriftPage[];
+  createdAtMs: number;
+  updatedAtMs: number;
+}
+
+export interface QuizQuestionItem {
+  id: string;
+  slideNumber: number;
+  prompt: string;
+  options: [string, string, string, string];
+  correctIndex: number;
+  explanation: string;
+  timeLimitSec?: number;
+}
+
+export type QuizRoomPhase = 'lobby' | 'question' | 'reveal' | 'finished';
+
+export interface QuizPlayerSummary {
+  playerId: string;
+  name: string;
+  score: number;
+  streak: number;
+  lastPoints: number;
+  answeredCurrent: boolean;
+  connected: boolean;
+}
+
+export interface QuizRoomPublicState {
+  roomId: string;
+  password: string;
+  deckId: string;
+  deckTitle: string;
+  hostName: string;
+  phase: QuizRoomPhase;
+  questionIndex: number;
+  totalQuestions: number;
+  questionStartedAtMs: number | null;
+  questionEndsAtMs: number | null;
+  currentQuestion: {
+    id: string;
+    slideNumber: number;
+    prompt: string;
+    options: [string, string, string, string];
+    timeLimitSec: number;
+  } | null;
+  revealedCorrectIndex: number | null;
+  revealedExplanation: string | null;
+  optionCounts: [number, number, number, number];
+  answeredCount: number;
+  players: QuizPlayerSummary[];
 }
 
 

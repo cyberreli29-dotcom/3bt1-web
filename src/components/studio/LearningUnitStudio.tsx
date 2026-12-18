@@ -14,6 +14,7 @@ import { motion } from 'motion/react';
 import { SUBJECT_MAP } from '../../constants/subjects';
 import { GAME_ART_ASSETS } from '../../game/gameTypes';
 import type { TestItem } from '../../types';
+import type { AdminMaterialItem } from '../../utils/adminMaterialsStore';
 import {
   getAdjacentStudioStep,
   resolveStudioSwipeDirection,
@@ -30,6 +31,8 @@ export type { StudioStepId };
 
 interface LearningUnitStudioProps {
   test: TestItem;
+  allTests?: TestItem[];
+  sharedMaterials?: AdminMaterialItem[];
   initialStep?: StudioStepId;
   isAdmin?: boolean;
   onClose: () => void;
@@ -175,6 +178,8 @@ function hasHorizontalScrollParent(
 
 export function LearningUnitStudio({
   test,
+  allTests,
+  sharedMaterials = [],
   initialStep = 'media',
   isAdmin = false,
   onClose,
@@ -448,7 +453,11 @@ export function LearningUnitStudio({
           )}
 
           {resolvedActiveStep === 'powerpoint' && (
-            <PowerPointModule test={test} />
+            <PowerPointModule
+              test={test}
+              sharedMaterials={sharedMaterials}
+              allTests={allTests}
+            />
           )}
 
           {resolvedActiveStep === 'summary' && (

@@ -46,6 +46,10 @@ import type {
 } from '../../types';
 import type { MitschriftDraggedAsset } from '../../utils/assetDragDrop';
 import {
+  extractClipboardPastePayload,
+  pastePayloadIntoMitschriftPage,
+} from '../../utils/clipboardPaste';
+import {
   compressImageFile,
   compressImageUrlToDataUrl,
 } from '../../utils/imageCompress';
@@ -509,6 +513,62 @@ export function MitschriftStudioModal({
     handleRedo,
     pushHistorySnapshot,
   ]);
+
+  // Allow Ctrl+V / Cmd+V pasting of images and text directly into the active Mitschrift page
+  useEffect(() => {
+    if (!note || readOnly) return;
+    const onPaste = (e: ClipboardEvent) => {
+      const activeEl = document.activeElement as HTMLElement | null;
+      if (
+        activeEl &&
+        (activeEl.tagName === 'INPUT' ||
+          activeEl.tagName === 'TEXTAREA' ||
+          activeEl.tagName === 'SELECT' ||
+          activeEl.isContentEditable)
+      ) {
+        return;
+      }
+      const payload = extractClipboardPastePayload(e.clipboardData);
+      if (!payload) return;
+      e.preventDefault();
+
+      const targetNum = lastInteractedPageNum || visiblePageNum || 1;
+      const targetPage =
+        latestPagesRef.current.find((p) => p.pageNumber === targetNum) ||
+        latestPagesRef.current[0];
+      if (!targetPage) return;
+
+      void pastePayloadIntoMitschriftPage({
+        payload,
+        page: targetPage,
+        penColor,
+      })
+        .then((inserted) => {
+          if (inserted.imageLayer) {
+            const img = inserted.imageLayer;
+            handleChangePage(targetPage.pageNumber, (prev) => ({
+              ...prev,
+              images: [...prev.images, img],
+            }));
+            setSelectedImageId(img.id);
+            setActiveTool('select');
+          } else if (inserted.textBox) {
+            const tb = inserted.textBox;
+            handleChangePage(targetPage.pageNumber, (prev) => ({
+              ...prev,
+              textBoxes: [...prev.textBoxes, tb],
+            }));
+          }
+        })
+        .catch((err) => {
+          setImportError(
+            err instanceof Error ? err.message : 'Einfügen per Strg+V fehlgeschlagen.'
+          );
+        });
+    };
+    window.addEventListener('paste', onPaste);
+    return () => window.removeEventListener('paste', onPaste);
+  }, [note, readOnly, lastInteractedPageNum, visiblePageNum, penColor, handleChangePage]);
 
   const stopInertia = useCallback(() => {
     if (inertiaRafRef.current !== null) {

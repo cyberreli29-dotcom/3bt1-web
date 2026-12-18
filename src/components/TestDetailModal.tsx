@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { BookOpen, CheckSquare, Network, X } from 'lucide-react';
 import { SUBJECT_MAP } from '../constants/subjects';
 import type { TestItem } from '../types';
+import type { AdminMaterialItem } from '../utils/adminMaterialsStore';
 import { LearningUnitStudio, type StudioStepId } from './studio/LearningUnitStudio';
 import {
   WorksheetAnnotatorModule,
@@ -10,6 +11,8 @@ import {
 
 interface TestDetailModalProps {
   test: TestItem | null;
+  allTests?: TestItem[];
+  sharedMaterials?: AdminMaterialItem[];
   initialStep?: StudioStepId;
   isAdmin?: boolean;
   onClose: () => void;
@@ -20,6 +23,8 @@ type DetailTab = 'summary' | 'tasks' | 'mindmap';
 
 export function TestDetailModal({
   test,
+  allTests,
+  sharedMaterials = [],
   initialStep,
   isAdmin = false,
   onClose,
@@ -49,6 +54,8 @@ export function TestDetailModal({
     return (
       <LearningUnitStudio
         test={test}
+        allTests={allTests}
+        sharedMaterials={sharedMaterials}
         initialStep={initialStep}
         isAdmin={isAdmin}
         onClose={onClose}

@@ -146,3 +146,55 @@ export function filterMaterialsForSubject(
 
   return { subjectItems, generalItems };
 }
+
+const PPTX_MIME =
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation';
+const PPT_MIME = 'application/vnd.ms-powerpoint';
+
+function normalizeMime(raw: string | null | undefined): string {
+  return (raw || '').split(';')[0].trim().toLowerCase();
+}
+
+function hasExtension(raw: string | null | undefined, exts: readonly string[]): boolean {
+  const lower = (raw || '').trim().toLowerCase();
+  if (!lower) return false;
+  const clean = lower.split(/[?#]/)[0];
+  return exts.some((ext) => clean.endsWith(ext));
+}
+
+export function isPowerPointMaterial(
+  item: Pick<AdminMaterialItem, 'fileName' | 'mimeType' | 'externalUrl'>
+): boolean {
+  const mime = normalizeMime(item.mimeType);
+  if (mime === PPTX_MIME || mime === PPT_MIME) return true;
+  if (hasExtension(item.fileName, ['.pptx', '.ppt'])) return true;
+  if (hasExtension(item.externalUrl, ['.pptx', '.ppt'])) return true;
+  return false;
+}
+
+export function canPreviewPowerPointMaterial(
+  item: Pick<AdminMaterialItem, 'fileName' | 'mimeType' | 'url'>
+): boolean {
+  if (!item.url) return false;
+  const mime = normalizeMime(item.mimeType);
+  if (mime === PPTX_MIME) return true;
+  return hasExtension(item.fileName, ['.pptx']);
+}
+
+export function filterPowerPointMaterialsForUnit(
+  materials: readonly AdminMaterialItem[],
+  unitId: string,
+  subject: SubjectId,
+  tests: readonly Pick<TestItem, 'id' | 'subject'>[]
+): AdminMaterialItem[] {
+  const { subjectItems } = filterMaterialsForSubject(materials, subject, tests);
+  const pptItems = subjectItems.filter((item) => {
+    if (!isPowerPointMaterial(item)) return false;
+    return !item.unitId || item.unitId === unitId;
+  });
+  return pptItems.sort((a, b) => {
+    const aExact = a.unitId === unitId ? 0 : 1;
+    const bExact = b.unitId === unitId ? 0 : 1;
+    return aExact - bExact;
+  });
+}

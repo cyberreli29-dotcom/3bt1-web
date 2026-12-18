@@ -37,7 +37,9 @@ import type {
 } from '../types';
 import {
   getAdminBearerToken,
+  getStoredTeacherSession,
   getTeacherAuthToken,
+  setStoredTeacherSession,
   setTeacherAuthToken,
 } from '../utils/adminAuthToken';
 import {
@@ -129,25 +131,36 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const initialTeacherRef = useRef<TeacherSessionInfo | null>(
+    getTeacherAuthToken() ? getStoredTeacherSession() : null
+  );
+  const initialTeacher = initialTeacherRef.current;
+
   const [authReady, setAuthReady] = useState(false);
   const [user, setUser] = useState<User | null>(null);
   const [isEarlyAccess, setIsEarlyAccess] = useState(false);
   const [firebaseIsAdmin, setFirebaseIsAdmin] = useState(false);
-  const [teacherSession, setTeacherSession] = useState<TeacherSessionInfo | null>(null);
+  const [teacherSession, setTeacherSession] = useState<TeacherSessionInfo | null>(
+    initialTeacher
+  );
   const [teacherDirectory, setTeacherDirectory] = useState<TeacherDirectoryMap>({});
-  const [matchedTeacherSubjects, setMatchedTeacherSubjects] = useState<TeacherSubjectId[]>([]);
+  const [matchedTeacherSubjects, setMatchedTeacherSubjects] = useState<TeacherSubjectId[]>(
+    initialTeacher ? [initialTeacher.subject] : []
+  );
   const [teacherGoogleWarning, setTeacherGoogleWarning] = useState<string | null>(null);
-  const [profile, setProfile] = useState<PublicProfile | null>(null);
+  const [profile, setProfile] = useState<PublicProfile | null>(
+    initialTeacher ? buildTeacherProfile(initialTeacher) : null
+  );
   const [sanction, setSanction] = useState<UserSanctionInfo>(DEFAULT_SANCTION);
-  const [dashboardTourSeen, setDashboardTourSeen] = useState(false);
+  const [dashboardTourSeen, setDashboardTourSeen] = useState(Boolean(initialTeacher));
   const activeStartRef = useRef<number | null>(null);
   const activeUidRef = useRef<string | null>(null);
-  const profileRef = useRef<PublicProfile | null>(null);
+  const profileRef = useRef<PublicProfile | null>(profile);
   const registeringRef = useRef(false);
   const teacherConnectingRef = useRef(false);
   const earlyAccessRef = useRef(false);
   const firebaseIsAdminRef = useRef(false);
-  const teacherSessionRef = useRef<TeacherSessionInfo | null>(null);
+  const teacherSessionRef = useRef<TeacherSessionInfo | null>(initialTeacher);
   const directoryFetchRef = useRef<Promise<TeacherDirectoryMap> | null>(null);
   const hydratingByUidRef = useRef<Map<string, Promise<void>>>(new Map());
 
@@ -289,46 +302,103 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
     }, []);
 
-    useEffect(() => {
-      const unsub = onAuthStateChanged(auth, async (firebaseUser) => {
-        if (registeringRef.current || teacherConnectingRef.current) {
+  useEffect(() => {
+    const storedToken = getTeacherAuthToken();
+    if (!storedToken || !teacherSessionRef.current) return;
+    let active = true;
+    void fetch(`/api/teacher/directory?t=${Date.now()}`, {
+      cache: 'no-store',
+      credentials: 'same-origin',
+      headers: { Authorization: `Bearer ${storedToken}` },
+    })
+      .then(async (res) => {
+        if (!active) return;
+        const ct = (res.headers.get('content-type') || '').toLowerCase();
+        if (!res.ok || !ct.includes('application/json')) {
+          if (res.status === 401 || res.status === 403) {
+            teacherSessionRef.current = null;
+            setTeacherAuthToken(null);
+            setStoredTeacherSession(null);
+            setTeacherSession(null);
+            if (!auth.currentUser) {
+              setMatchedTeacherSubjects([]);
+              setProfile(null);
+            }
+          }
           return;
         }
-        setUser(firebaseUser);
-        if (firebaseUser) {
-          earlyAccessRef.current = false;
-          setIsEarlyAccess(false);
-          if (firebaseUser.emailVerified) {
-            activeUidRef.current = firebaseUser.uid;
-            activeStartRef.current =
-              document.visibilityState === 'visible' ? Date.now() : null;
-            try {
-              await hydrateUserData(firebaseUser);
-            } catch (err) {
-              if (auth.currentUser?.uid === firebaseUser.uid) {
-                console.error('Fehler beim Laden des Profils:', err);
-              }
-            }
-          } else {
-            activeUidRef.current = null;
-            activeStartRef.current = null;
-            setProfile(teacherSessionRef.current ? buildTeacherProfile(teacherSessionRef.current) : null);
-            setFirebaseIsAdmin(false);
+        const data = (await res.json()) as {
+          subjects?: TeacherDirectoryMap;
+          matchedSubjects?: TeacherSubjectId[];
+        };
+        if (!active) return;
+        if (data.subjects) {
+          setTeacherDirectory(data.subjects);
+        }
+        const matched = Array.isArray(data.matchedSubjects) ? data.matchedSubjects : [];
+        if (matched.length === 0) {
+          teacherSessionRef.current = null;
+          setTeacherAuthToken(null);
+          setStoredTeacherSession(null);
+          setTeacherSession(null);
+          if (!auth.currentUser) {
             setMatchedTeacherSubjects([]);
-            setSanction(DEFAULT_SANCTION);
-            setDashboardTourSeen(false);
+            setProfile(null);
           }
-        } else if (!earlyAccessRef.current && !teacherSessionRef.current) {
+        } else {
+          setMatchedTeacherSubjects(matched);
+        }
+      })
+      .catch(() => {
+        // Keep stored session cleanly on transient network hiccup
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, async (firebaseUser) => {
+      if (registeringRef.current || teacherConnectingRef.current) {
+        return;
+      }
+      setUser(firebaseUser);
+      if (firebaseUser) {
+        earlyAccessRef.current = false;
+        setIsEarlyAccess(false);
+        if (firebaseUser.emailVerified) {
+          activeUidRef.current = firebaseUser.uid;
+          activeStartRef.current =
+            document.visibilityState === 'visible' ? Date.now() : null;
+          try {
+            await hydrateUserData(firebaseUser);
+          } catch (err) {
+            if (auth.currentUser?.uid === firebaseUser.uid) {
+              console.error('Fehler beim Laden des Profils:', err);
+            }
+          }
+        } else {
           activeUidRef.current = null;
           activeStartRef.current = null;
-          setProfile(null);
+          setProfile(teacherSessionRef.current ? buildTeacherProfile(teacherSessionRef.current) : null);
           setFirebaseIsAdmin(false);
-          setMatchedTeacherSubjects([]);
+          setMatchedTeacherSubjects(
+            teacherSessionRef.current ? [teacherSessionRef.current.subject] : []
+          );
           setSanction(DEFAULT_SANCTION);
           setDashboardTourSeen(false);
         }
-        setAuthReady(true);
-      });
+      } else if (!earlyAccessRef.current && !teacherSessionRef.current) {
+        activeUidRef.current = null;
+        activeStartRef.current = null;
+        setProfile(null);
+        setFirebaseIsAdmin(false);
+        setMatchedTeacherSubjects([]);
+        setSanction(DEFAULT_SANCTION);
+        setDashboardTourSeen(false);
+      }
+      setAuthReady(true);
+    });
     return unsub;
   }, [hydrateUserData]);
 
@@ -406,6 +476,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     earlyAccessRef.current = true;
     teacherSessionRef.current = null;
     setTeacherAuthToken(null);
+    setStoredTeacherSession(null);
     setTeacherSession(null);
     setTeacherGoogleWarning(null);
     activeUidRef.current = null;
@@ -676,6 +747,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setIsEarlyAccess(false);
       teacherSessionRef.current = verifiedSession;
       setTeacherAuthToken(data.token);
+      setStoredTeacherSession(verifiedSession);
       setTeacherSession(verifiedSession);
       setTeacherDirectory(nextDir);
       setMatchedTeacherSubjects(nextMatched);
@@ -797,6 +869,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setIsEarlyAccess(false);
       teacherSessionRef.current = null;
       setTeacherAuthToken(null);
+      setStoredTeacherSession(null);
       setTeacherSession(null);
       const cred = await signInWithPopup(auth, googleProvider);
       setUser(cred.user);
@@ -881,6 +954,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       earlyAccessRef.current = false;
       teacherSessionRef.current = null;
       setTeacherAuthToken(null);
+      setStoredTeacherSession(null);
       setTeacherSession(null);
       setTeacherGoogleWarning(null);
       setIsEarlyAccess(false);
@@ -974,6 +1048,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     earlyAccessRef.current = false;
     teacherSessionRef.current = null;
     setTeacherAuthToken(null);
+    setStoredTeacherSession(null);
     setTeacherSession(null);
     setMatchedTeacherSubjects([]);
     setTeacherGoogleWarning(null);
