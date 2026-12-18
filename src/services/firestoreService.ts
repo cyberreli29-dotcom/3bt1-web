@@ -962,7 +962,26 @@ export async function upsertGameLeaderboardEntry(input: {
   }
 }
 
+function isPermissionDeniedError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const code = 'code' in error ? String((error as { code?: unknown }).code) : '';
+  const message =
+    'message' in error ? String((error as { message?: unknown }).message) : '';
+  return (
+    code === 'permission-denied' ||
+    code === 'firestore/permission-denied' ||
+    message.includes('Missing or insufficient permissions')
+  );
+}
+
 export async function fetchOwnStudentNotes(uid: string): Promise<StudentNoteDoc[]> {
+  if (
+    !auth.currentUser ||
+    auth.currentUser.uid !== uid ||
+    !auth.currentUser.emailVerified
+  ) {
+    return [];
+  }
   const path = 'studentNotes';
   try {
     const q = query(
@@ -982,11 +1001,20 @@ export async function fetchOwnStudentNotes(uid: string): Promise<StudentNoteDoc[
     items.sort((a, b) => (b.updatedAtMs || 0) - (a.updatedAtMs || 0));
     return items;
   } catch (error) {
+    if (isPermissionDeniedError(error)) {
+      console.warn(
+        'Cloud-Mitschriften (studentNotes) sind in den aktuellen Firestore-Regeln noch nicht freigegeben – lokaler Speicher bleibt aktiv.'
+      );
+      return [];
+    }
     handleFirestoreError(error, OperationType.LIST, path);
   }
 }
 
 export async function fetchAllStudentNotesForAdmin(): Promise<StudentNoteDoc[]> {
+  if (!auth.currentUser || !auth.currentUser.emailVerified) {
+    return [];
+  }
   const path = 'studentNotes';
   try {
     const q = query(collection(db, path), limit(200));
@@ -1002,11 +1030,20 @@ export async function fetchAllStudentNotesForAdmin(): Promise<StudentNoteDoc[]> 
     items.sort((a, b) => (b.updatedAtMs || 0) - (a.updatedAtMs || 0));
     return items;
   } catch (error) {
+    if (isPermissionDeniedError(error)) {
+      console.warn(
+        'Klassen-Mitschriften (studentNotes) sind in den aktuellen Firestore-Regeln noch nicht freigegeben.'
+      );
+      return [];
+    }
     handleFirestoreError(error, OperationType.LIST, path);
   }
 }
 
 export async function fetchStudentNotePages(noteId: string): Promise<MitschriftPage[]> {
+  if (!auth.currentUser || !auth.currentUser.emailVerified) {
+    return [];
+  }
   const path = `studentNotes/${noteId}/pages`;
   try {
     const q = query(collection(db, path), limit(BLUEPRINT_LIMITS.NOTE_PAGES_MAX));
@@ -1030,6 +1067,12 @@ export async function fetchStudentNotePages(noteId: string): Promise<MitschriftP
     pages.sort((a, b) => a.pageNumber - b.pageNumber);
     return pages;
   } catch (error) {
+    if (isPermissionDeniedError(error)) {
+      console.warn(
+        'Mitschriften-Seiten (studentNotes/pages) sind in den aktuellen Firestore-Regeln noch nicht freigegeben – nutze lokalen Cache.'
+      );
+      return [];
+    }
     handleFirestoreError(error, OperationType.LIST, path);
   }
 }
@@ -1042,6 +1085,13 @@ export async function saveStudentNoteWithPages(input: {
   title: string;
   pages: MitschriftPage[];
 }): Promise<StudentNoteDoc> {
+  if (
+    !auth.currentUser ||
+    auth.currentUser.uid !== input.ownerUid ||
+    !auth.currentUser.emailVerified
+  ) {
+    throw new Error('Cloud-Speicherung für Mitschriften ist aktuell nicht aktiv.');
+  }
   const notePath = `studentNotes/${input.noteId}`;
   const noteRef = doc(db, 'studentNotes', input.noteId);
   const clampedPages = clampPagesForStorage(input.pages);
@@ -1116,11 +1166,20 @@ export async function saveStudentNoteWithPages(input: {
       updatedAtMs: Date.now(),
     };
   } catch (error) {
+    if (isPermissionDeniedError(error)) {
+      console.warn(
+        'Cloud-Speicherung für studentNotes ist in den aktuellen Firestore-Regeln noch nicht freigegeben – Mitschrift bleibt lokal gespeichert.'
+      );
+      throw new Error('Mitschrift lokal gespeichert (Cloud-Regeln noch nicht aktiv).');
+    }
     handleFirestoreError(error, OperationType.WRITE, notePath);
   }
 }
 
 export async function deleteStudentNote(noteId: string): Promise<void> {
+  if (!auth.currentUser || !auth.currentUser.emailVerified) {
+    return;
+  }
   const notePath = `studentNotes/${noteId}`;
   try {
     const pagesSnap = await getDocs(
@@ -1129,6 +1188,12 @@ export async function deleteStudentNote(noteId: string): Promise<void> {
     await Promise.all(pagesSnap.docs.map((d) => deleteDoc(d.ref)));
     await deleteDoc(doc(db, 'studentNotes', noteId));
   } catch (error) {
+    if (isPermissionDeniedError(error)) {
+      console.warn(
+        'Cloud-Löschung für studentNotes ist in den aktuellen Firestore-Regeln noch nicht freigegeben.'
+      );
+      return;
+    }
     handleFirestoreError(error, OperationType.DELETE, notePath);
   }
 }

@@ -11,6 +11,35 @@ export type SubjectId =
   | 'physik'
   | 'religion';
 
+export type TeacherSubjectId =
+  | 'anatomie'
+  | 'chemie'
+  | 'biologie'
+  | 'mathematik'
+  | 'physik'
+  | 'englisch';
+
+export interface TeacherEmailDirectoryEntry {
+  subject: TeacherSubjectId;
+  email: string;
+  teacherName: string;
+  updatedAtIso: string;
+}
+
+export type TeacherEmailBinding = TeacherEmailDirectoryEntry;
+
+export type TeacherDirectoryMap = Partial<Record<TeacherSubjectId, TeacherEmailDirectoryEntry>>;
+
+export interface TeacherSessionInfo {
+  uid: string;
+  subject: TeacherSubjectId;
+  subjectLabel: string;
+  teacherName: string;
+  email: string;
+  iatMs: number;
+  expMs: number;
+}
+
 export type GlowStyleId =
   | ''
   | 'glow-cyber'
@@ -32,7 +61,7 @@ export type MascotMood =
   | 'excited'
   | 'shy';
 
-export type MainView = 'tests' | 'chat' | 'donate' | 'profile' | 'inbox' | 'users' | 'upload';
+export type MainView = 'tests' | 'chat' | 'games' | 'donate' | 'profile' | 'inbox' | 'users' | 'upload';
 
 export interface AvatarConfig {
   avatarMode: AvatarMode;
@@ -160,33 +189,6 @@ export interface AdminUserEntry {
   moderationReason: string;
 }
 
-export type TeacherSubjectId =
-  | 'anatomie'
-  | 'chemie'
-  | 'biologie'
-  | 'mathematik'
-  | 'physik'
-  | 'englisch';
-
-export interface TeacherEmailDirectoryEntry {
-  subject: TeacherSubjectId;
-  email: string;
-  teacherName: string;
-  updatedAtIso: string;
-}
-
-export type TeacherDirectoryMap = Partial<Record<TeacherSubjectId, TeacherEmailDirectoryEntry>>;
-
-export interface TeacherSessionInfo {
-  uid: string;
-  subject: TeacherSubjectId;
-  subjectLabel: string;
-  teacherName: string;
-  email: string;
-  iatMs: number;
-  expMs: number;
-}
-
 export interface DonationItem {
   id: string;
   subject: SubjectId;
@@ -201,8 +203,10 @@ export interface DonationItem {
 
 export interface TourStep {
   target: string | null;
+  mobileTarget?: string;
   sideAvoidTarget?: string;
   prefer?: 'top' | 'bottom';
+  mobilePrefer?: 'top' | 'bottom';
   mood: MascotMood;
   title: string;
   text: string;

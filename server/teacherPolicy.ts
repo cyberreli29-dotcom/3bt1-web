@@ -1,4 +1,7 @@
 import crypto from 'node:crypto';
+import { promisify } from 'node:util';
+
+const scryptAsync = promisify(crypto.scrypt);
 
 export type TeacherSubjectId =
   | 'anatomie'
@@ -134,12 +137,107 @@ export function normalizeTeacherSubject(raw: unknown): TeacherSubjectId | null {
   }
 }
 
+export function teacherOwnsSubjectId(
+  teacherSubjects: readonly TeacherSubjectId[],
+  subjectOrAlias: string | null | undefined
+): boolean {
+  if (!subjectOrAlias) return false;
+  const normalizedTeacher = normalizeTeacherSubject(subjectOrAlias);
+  if (!normalizedTeacher) return false;
+  return teacherSubjects.includes(normalizedTeacher);
+}
+
+export function inferSubjectIdFromUnitId(unitId: unknown): string | null {
+  if (typeof unitId !== 'string') return null;
+  const cleaned = unitId.trim().toLowerCase();
+  if (!cleaned) return null;
+  if (cleaned.startsWith('anatomie-')) return 'anatomie';
+  if (cleaned.startsWith('biologie-')) return 'biologie';
+  if (cleaned.startsWith('org_chemie-')) return 'org_chemie';
+  if (cleaned.startsWith('ana_chemie-')) return 'ana_chemie';
+  if (cleaned.startsWith('mathe-')) return 'mathematik';
+  if (cleaned.startsWith('physik-')) return 'physik';
+  if (cleaned.startsWith('englisch-')) return 'englisch';
+  return null;
+}
+
+export function resolveMaterialSubject(target: {
+  subject?: string | null;
+  unitId?: string | null;
+}): string | null {
+  if (typeof target.subject === 'string' && target.subject.trim()) {
+    return target.subject.trim().toLowerCase();
+  }
+  return inferSubjectIdFromUnitId(target.unitId);
+}
+
+export function evaluateTeacherSubjectWrite(input: {
+  role: 'admin' | 'teacher';
+  matchedTeacherSubjects: readonly TeacherSubjectId[];
+  requestedSubject: string | null;
+  requestedUnitId: string | null;
+}):
+  | { ok: true; effectiveSubject: string | null }
+  | { ok: false; statusCode: number; error: string } {
+  const inferredUnitSubject = inferSubjectIdFromUnitId(input.requestedUnitId);
+  const requestedSubject = input.requestedSubject
+    ? input.requestedSubject.trim().toLowerCase()
+    : null;
+
+  if (requestedSubject && inferredUnitSubject && requestedSubject !== inferredUnitSubject) {
+    return {
+      ok: false,
+      statusCode: 400,
+      error: 'Gewähltes Fach und ausgewählte Lerneinheit passen nicht zusammen.',
+    };
+  }
+
+  const effectiveSubject = requestedSubject || inferredUnitSubject;
+
+  if (input.role === 'admin') {
+    return { ok: true, effectiveSubject };
+  }
+
+  if (!effectiveSubject) {
+    return {
+      ok: false,
+      statusCode: 403,
+      error: 'Lehrkräfte können Unterlagen nur in ihren eigenen Unterrichtsfächern hinzufügen.',
+    };
+  }
+
+  if (!teacherOwnsSubjectId(input.matchedTeacherSubjects, effectiveSubject)) {
+    return {
+      ok: false,
+      statusCode: 403,
+      error: 'Du kannst Unterlagen nur in deinen eigenen Unterrichtsfächern hinzufügen.',
+    };
+  }
+
+  return { ok: true, effectiveSubject };
+}
+
+export function canCallerManageExistingMaterial(
+  caller: {
+    role: 'admin' | 'teacher';
+    matchedTeacherSubjects: readonly TeacherSubjectId[];
+  },
+  item: {
+    subject?: string | null;
+    unitId?: string | null;
+  }
+): boolean {
+  if (caller.role === 'admin') return true;
+  const effectiveSubject = resolveMaterialSubject(item);
+  return teacherOwnsSubjectId(caller.matchedTeacherSubjects, effectiveSubject);
+}
+
 export function validateTeacherEmail(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
-  const cleaned = raw.trim().toLowerCase();
-  if (cleaned.length < 5 || cleaned.length > 254) return null;
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleaned)) return null;
-  return cleaned;
+  const trimmed = raw.trim().toLowerCase();
+  if (trimmed.length < 5 || trimmed.length > 254) return null;
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) return null;
+  return trimmed;
 }
 
 function safeEqualStrings(a: string, b: string): boolean {
@@ -149,24 +247,12 @@ function safeEqualStrings(a: string, b: string): boolean {
   return crypto.timingSafeEqual(bufA, bufB);
 }
 
-const scryptAsync = (
-  password: string,
-  salt: string,
-  keylen: number
-): Promise<Buffer> =>
-  new Promise((resolve, reject) => {
-    crypto.scrypt(password, salt, keylen, (err, derivedKey) => {
-      if (err) reject(err);
-      else resolve(derivedKey);
-    });
-  });
-
 function checkEnvOverridePasscode(
   subject: TeacherSubjectId,
-  normalizedPassword: string,
+  normalizedPass: string,
   envOverrideJson?: string
 ): { handled: boolean; teacherName: string | null } {
-  if (!envOverrideJson || !envOverrideJson.trim()) {
+  if (!envOverrideJson?.trim()) {
     return { handled: false, teacherName: null };
   }
   try {
@@ -182,13 +268,12 @@ function checkEnvOverridePasscode(
     }
     for (const candidate of candidates) {
       if (typeof candidate !== 'string' || !candidate.trim()) continue;
-      if (safeEqualStrings(normalizedPassword, candidate.trim().toLowerCase())) {
+      if (safeEqualStrings(normalizedPass, candidate.trim().toLowerCase())) {
         return { handled: true, teacherName: candidate.trim() };
       }
     }
     return { handled: true, teacherName: null };
   } catch {
-    // Ignore malformed override JSON and fall back safely to default hashes
     return { handled: false, teacherName: null };
   }
 }
@@ -236,7 +321,7 @@ export async function verifyTeacherPasscodeAsync(
 
   const list = DEFAULT_TEACHER_HASHES[subject] || [];
   for (const entry of list) {
-    const derived = await scryptAsync(normalized, entry.saltHex, 32);
+    const derived = (await scryptAsync(normalized, entry.saltHex, 32)) as Buffer;
     const expected = Buffer.from(entry.hashHex, 'hex');
     if (derived.length === expected.length && crypto.timingSafeEqual(derived, expected)) {
       return entry.teacherName;
@@ -292,6 +377,22 @@ export function resolveTeacherEmailForLogin(
     ok: false,
     error: `Bitte füge zuerst einmalig eine Lehrer-E-Mail für ${TEACHER_SUBJECT_LABELS[subject]} hinzu.`,
   };
+}
+
+export function resolveTeacherSubjectsForEmail(
+  directory: TeacherDirectoryMap,
+  rawEmail: unknown
+): TeacherSubjectId[] {
+  const email = validateTeacherEmail(rawEmail);
+  if (!email) return [];
+  const matched: TeacherSubjectId[] = [];
+  for (const subj of TEACHER_SUBJECTS) {
+    const entry = directory[subj.id];
+    if (entry?.email && entry.email.toLowerCase() === email) {
+      matched.push(subj.id);
+    }
+  }
+  return matched;
 }
 
 export function sanitizeTeacherDirectory(raw: unknown): TeacherDirectoryMap {
@@ -370,7 +471,6 @@ export function verifyTeacherSessionToken(
   const rest = token.slice(TEACHER_TOKEN_PREFIX.length);
   const dotIdx = rest.indexOf('.');
   if (dotIdx <= 0) return null;
-
   const encoded = rest.slice(0, dotIdx);
   const providedSig = rest.slice(dotIdx + 1);
   if (!encoded || !providedSig) return null;

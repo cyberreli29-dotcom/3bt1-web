@@ -1,7 +1,8 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   BookOpen,
+  CheckCircle2,
   ClipboardCheck,
   Download,
   ExternalLink,
@@ -9,12 +10,13 @@ import {
   FileText,
   Film,
   FolderUp,
-  Gamepad2,
+  GraduationCap,
   Headphones,
   Image as ImageIcon,
   Keyboard,
   Layers,
   Link2,
+  Loader2,
   Music,
   Network,
   Pen,
@@ -24,15 +26,28 @@ import {
   ShieldCheck,
   StickyNote,
   Trash2,
-  Trophy,
   Upload,
   Users,
 } from 'lucide-react';
 import { SUBJECTS, SUBJECT_MAP } from '../constants/subjects';
 import { GAME_ART_ASSETS } from '../game/gameTypes';
-import type { StudentNoteDoc, SubjectId, TestItem } from '../types';
-import type { AdminMaterialItem } from '../utils/adminMaterialsStore';
+import type {
+  StudentNoteDoc,
+  SubjectId,
+  TeacherSubjectId,
+  TestItem,
+} from '../types';
+import {
+  type AdminMaterialItem,
+  createAdminMaterialNote,
+  deleteAdminMaterial,
+  uploadAdminMaterialFile,
+} from '../utils/adminMaterialsStore';
 import { filterNotesBySubject } from '../utils/mitschriftStore';
+import {
+  filterMaterialsForSubject,
+  getHighlightedSubjectIds,
+} from '../utils/teacherSubjects';
 import { filterTestsBySubject } from '../utils/validation';
 import { MascotAvatar } from './MascotAvatar';
 import type { StudioStepId } from './studio/LearningUnitStudio';
@@ -41,7 +56,11 @@ interface TestsViewProps {
   tests: TestItem[];
   loading: boolean;
   isAdmin?: boolean;
+  hasCloudAdminAccess?: boolean;
   canViewClassNotes?: boolean;
+  ownedTeacherSubjects?: TeacherSubjectId[];
+  isGoogleAuthenticated?: boolean;
+  teacherEmail?: string;
   ownNotes?: StudentNoteDoc[];
   classNotes?: StudentNoteDoc[];
   notesLoading?: boolean;
@@ -49,10 +68,15 @@ interface TestsViewProps {
   onOpenNote?: (note: StudentNoteDoc, readOnly?: boolean) => void;
   onDeleteNote?: (noteId: string) => void;
   onOpenAdminUpload?: () => void;
+  onConnectTeacherGoogle?: () => Promise<void>;
+  onMaterialsChanged?: () => Promise<void>;
   sharedMaterials?: AdminMaterialItem[];
   onSelectTest: (test: TestItem, initialStep?: StudioStepId) => void;
   onLaunchGame: (unitId?: string, openLeaderboard?: boolean) => void;
 }
+
+const TEACHER_DROP_ACCEPT =
+  '.mp3,.m4a,.wav,.ogg,.aac,.pdf,.pptx,.ppt,.docx,.png,.jpg,.jpeg,.webp,.mp4,.txt,.md';
 
 const DEFAULT_ANATOMY_HERO_IMAGE = '/src/assets/images/anatomy_bone_hero_1797007995497.jpg';
 
@@ -163,7 +187,11 @@ export function TestsView({
   tests,
   loading,
   isAdmin = false,
+  hasCloudAdminAccess = false,
   canViewClassNotes = isAdmin,
+  ownedTeacherSubjects = [],
+  isGoogleAuthenticated = false,
+  teacherEmail = '',
   ownNotes = [],
   classNotes = [],
   notesLoading = false,
@@ -171,21 +199,90 @@ export function TestsView({
   onOpenNote,
   onDeleteNote,
   onOpenAdminUpload,
+  onConnectTeacherGoogle,
+  onMaterialsChanged,
   sharedMaterials = [],
   onSelectTest,
   onLaunchGame,
 }: TestsViewProps) {
-  const [selectedSubject, setSelectedSubject] = useState<SubjectId>(
-    SUBJECTS[0]?.id || 'anatomie'
+  const highlightedSubjectIds = useMemo(
+    () => getHighlightedSubjectIds(ownedTeacherSubjects),
+    [ownedTeacherSubjects]
   );
+  const highlightedKey = useMemo(
+    () => Array.from(highlightedSubjectIds).join(','),
+    [highlightedSubjectIds]
+  );
+  const autoSelectedKeyRef = useRef<string>('');
+
+  const [selectedSubject, setSelectedSubject] = useState<SubjectId>(() => {
+    const firstHighlighted = Array.from(getHighlightedSubjectIds(ownedTeacherSubjects))[0];
+    return firstHighlighted || SUBJECTS[0]?.id || 'anatomie';
+  });
   const [heroImgFailedById, setHeroImgFailedById] = useState<Record<string, boolean>>({});
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
+  const dropFileInputRef = useRef<HTMLInputElement | null>(null);
+  const [dropDragActive, setDropDragActive] = useState(false);
+  const [dropUnitId, setDropUnitId] = useState<string>('');
+  const [dropBusy, setDropBusy] = useState(false);
+  const [dropProgress, setDropProgress] = useState(0);
+  const [dropStatusText, setDropStatusText] = useState<string>('');
+  const [dropError, setDropError] = useState<string | null>(null);
+  const [dropSuccess, setDropSuccess] = useState<string | null>(null);
+  const [connectingGoogle, setConnectingGoogle] = useState(false);
+  const [noteComposerOpen, setNoteComposerOpen] = useState(false);
+  const [noteTitle, setNoteTitle] = useState('');
+  const [noteDesc, setNoteDesc] = useState('');
+  const [noteUrl, setNoteUrl] = useState('');
+  const [deletingMaterialId, setDeletingMaterialId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!highlightedKey) {
+      autoSelectedKeyRef.current = '';
+      return;
+    }
+    if (autoSelectedKeyRef.current === highlightedKey) return;
+    autoSelectedKeyRef.current = highlightedKey;
+    const firstOwned = Array.from(highlightedSubjectIds)[0];
+    if (firstOwned && !highlightedSubjectIds.has(selectedSubject)) {
+      setSelectedSubject(firstOwned);
+    }
+  }, [highlightedKey, highlightedSubjectIds, selectedSubject]);
+
+  useEffect(() => {
+    setDropUnitId('');
+    setDropError(null);
+    setDropSuccess(null);
+    setDropDragActive(false);
+    setNoteComposerOpen(false);
+  }, [selectedSubject]);
+
   const activeSubjectMeta = SUBJECT_MAP[selectedSubject] || SUBJECTS[0];
+  const isFullAdmin = Boolean(hasCloudAdminAccess);
+  const isOwnedSubject = highlightedSubjectIds.has(selectedSubject);
+  const canDropInSubject = isOwnedSubject;
+  const canManageSubjectMaterials = isFullAdmin || isOwnedSubject;
+  const firstOwnedSubjectId = useMemo(
+    () => Array.from(highlightedSubjectIds)[0] || null,
+    [highlightedSubjectIds]
+  );
+  const ownedSubjectLabels = useMemo(
+    () =>
+      Array.from(highlightedSubjectIds)
+        .map((id) => SUBJECT_MAP[id]?.label || id)
+        .join(', '),
+    [highlightedSubjectIds]
+  );
 
   const filteredTests = useMemo(
     () => filterTestsBySubject(tests, selectedSubject),
     [tests, selectedSubject]
+  );
+
+  const subjectUnits = useMemo(
+    () => filteredTests.filter((t) => Boolean(t.unit)),
+    [filteredTests]
   );
 
   const subjectOwnNotes = useMemo(
@@ -198,18 +295,162 @@ export function TestsView({
     [canViewClassNotes, classNotes, selectedSubject]
   );
 
-  const playableUnits = useMemo(
-    () => tests.filter((t) => Boolean(t.unit && t.unit.practiceTests.length > 0)),
-    [tests]
+  const { subjectItems: subjectMaterials, generalItems: generalMaterials } = useMemo(
+    () => filterMaterialsForSubject(sharedMaterials, selectedSubject, tests),
+    [sharedMaterials, selectedSubject, tests]
   );
+
+  const handleUploadDroppedFiles = async (rawFiles: FileList | File[]) => {
+    const files = Array.from(rawFiles || []);
+    if (files.length === 0 || !canDropInSubject) return;
+    setDropError(null);
+    setDropSuccess(null);
+    setDropBusy(true);
+    setDropProgress(0);
+
+    let uploadedCount = 0;
+    try {
+      for (let i = 0; i < files.length; i += 1) {
+        const file = files[i];
+        const baseName = file.name.replace(/\.[^/.]+$/, '').trim() || file.name;
+        setDropStatusText(
+          `${i + 1}/${files.length}: ${file.name} wird hochgeladen...`
+        );
+        await uploadAdminMaterialFile(
+          {
+            file,
+            title: baseName.slice(0, 120),
+            description: '',
+            subject: selectedSubject,
+            unitId: dropUnitId || null,
+            visibility: 'public',
+          },
+          (pct) => {
+            const overall = Math.round(((i + pct / 100) / files.length) * 100);
+            setDropProgress(overall);
+          }
+        );
+        uploadedCount += 1;
+      }
+
+      setDropSuccess(
+        uploadedCount === 1
+          ? `„${files[0].name}“ wurde direkt in ${activeSubjectMeta?.label || selectedSubject} abgelegt.`
+          : `${uploadedCount} Dateien wurden direkt in ${activeSubjectMeta?.label || selectedSubject} abgelegt.`
+      );
+      await onMaterialsChanged?.();
+    } catch (err) {
+      setDropError(
+        err instanceof Error
+          ? err.message
+          : 'Datei konnte nicht in dein Fach hochgeladen werden.'
+      );
+      if (uploadedCount > 0) {
+        await onMaterialsChanged?.();
+      }
+    } finally {
+      setDropBusy(false);
+      setDropStatusText('');
+      setDropProgress(0);
+    }
+  };
+
+  const handleDropZoneDrop = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setDropDragActive(false);
+    if (!canDropInSubject || dropBusy) return;
+    if (e.dataTransfer?.files && e.dataTransfer.files.length > 0) {
+      void handleUploadDroppedFiles(e.dataTransfer.files);
+    }
+  };
+
+  const handleCreateQuickTeacherNote = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!canDropInSubject || dropBusy) return;
+    setDropError(null);
+    setDropSuccess(null);
+    if (!noteTitle.trim()) {
+      setDropError('Bitte gib einen Titel für deinen Hinweis oder Link ein.');
+      return;
+    }
+    if (!noteDesc.trim() && !noteUrl.trim()) {
+      setDropError('Bitte füge einen Link oder eine kurze Beschreibung hinzu.');
+      return;
+    }
+    setDropBusy(true);
+    try {
+      await createAdminMaterialNote({
+        title: noteTitle.trim(),
+        description: noteDesc.trim(),
+        externalUrl: noteUrl.trim(),
+        subject: selectedSubject,
+        unitId: dropUnitId || null,
+        visibility: 'public',
+      });
+      setNoteTitle('');
+      setNoteDesc('');
+      setNoteUrl('');
+      setNoteComposerOpen(false);
+      setDropSuccess(
+        `Hinweis/Link für ${activeSubjectMeta?.label || selectedSubject} veröffentlicht.`
+      );
+      await onMaterialsChanged?.();
+    } catch (err) {
+      setDropError(
+        err instanceof Error ? err.message : 'Eintrag konnte nicht gespeichert werden.'
+      );
+    } finally {
+      setDropBusy(false);
+    }
+  };
+
+  const handleDeleteSharedMaterial = async (id: string) => {
+    setDeletingMaterialId(id);
+    try {
+      await deleteAdminMaterial(id);
+      await onMaterialsChanged?.();
+    } catch (err) {
+      setDropError(
+        err instanceof Error ? err.message : 'Material konnte nicht gelöscht werden.'
+      );
+    } finally {
+      setDeletingMaterialId(null);
+    }
+  };
+
+  const handleConnectGoogleClick = async () => {
+    if (!onConnectTeacherGoogle) return;
+    setConnectingGoogle(true);
+    setDropError(null);
+    try {
+      await onConnectTeacherGoogle();
+    } catch (err) {
+      setDropError(
+        err instanceof Error
+          ? err.message
+          : 'Google-Konto konnte nicht verbunden werden.'
+      );
+    } finally {
+      setConnectingGoogle(false);
+    }
+  };
 
   return (
     <section aria-label="Tests und Lernmaterial" className="space-y-5 sm:space-y-6">
       <div className="bg-gradient-to-br from-[#0b2545] via-[#0d9488] to-[#16a34a] text-white p-5 sm:p-7 rounded-2xl sm:rounded-3xl shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <p className="text-xs font-semibold text-emerald-200 mb-1">
-            Klasse 3BT1 · Prüfungsvorbereitung
-          </p>
+          <div className="flex flex-wrap items-center gap-2 mb-1">
+            <p className="text-xs font-semibold text-emerald-200">
+              Klasse 3BT1 · Prüfungsvorbereitung
+            </p>
+            {ownedSubjectLabels && (
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-white/15 border border-emerald-300/60 text-[11px] font-bold text-emerald-100">
+                <GraduationCap className="w-3.5 h-3.5 text-emerald-300" />
+                <span>Dein Fach leuchtet: {ownedSubjectLabels}</span>
+              </span>
+            )}
+          </div>
           <h2 className="font-display text-xl sm:text-2xl font-bold mb-1.5 text-balance">
             Tests &amp; Interaktive Lernstudios
           </h2>
@@ -219,142 +460,71 @@ export function TestsView({
           </p>
         </div>
 
-        {isAdmin && onOpenAdminUpload && (
+        {(isFullAdmin || isOwnedSubject) && onOpenAdminUpload && (
           <button
             type="button"
             onClick={onOpenAdminUpload}
             className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 rounded-xl bg-white hover:bg-emerald-50 text-[#0b2545] text-xs sm:text-sm font-bold shadow-sm cursor-pointer shrink-0 self-start sm:self-center transition-colors"
           >
             <Upload className="w-4 h-4 text-[#0d9488]" />
-            <span>MP3 &amp; Material hochladen</span>
+            <span>
+              {isFullAdmin
+                ? 'MP3 & Material hochladen'
+                : `Unterlagen · ${activeSubjectMeta?.label || ''}`}
+            </span>
           </button>
         )}
       </div>
 
-      {/* 3BT1 Bio-Flug Lernspiel Launcher Card (wide banner on desktop, square icon on mobile) */}
-      <div
-        id="biofly-game-launcher"
-        className="bg-white rounded-3xl border border-[#d8e6df] shadow-sm overflow-hidden"
-      >
-        <button
-          type="button"
-          onClick={() => onLaunchGame('all')}
-          aria-label="3BT1 Bio-Flug Lernspiel öffnen"
-          className="relative block w-full bg-gradient-to-r from-[#00b5fb] to-[#00d2be] overflow-hidden group cursor-pointer text-left focus:outline-none focus-visible:ring-4 focus-visible:ring-[#0d9488]/40"
-        >
-          {/* Wide Banner Icon for Tablet/Desktop (4:1 full edge-to-edge) */}
-          <img
-            src={GAME_ART_ASSETS.iconBannerWide}
-            alt="3BT1 Bio-Flug Lernspiel Banner"
-            className="hidden sm:block w-full max-h-[280px] object-cover object-center group-hover:scale-[1.015] transition-transform duration-300"
-          />
-          {/* Square Icon for Mobile Portrait */}
-          <img
-            src={GAME_ART_ASSETS.iconSquare}
-            alt="3BT1 Bio-Flug Lernspiel Icon"
-            className="block sm:hidden w-full max-h-[300px] object-contain mx-auto group-hover:scale-[1.02] transition-transform duration-300"
-          />
-          <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#0b2545]/75 via-[#0b2545]/25 to-transparent" />
-          <div className="absolute bottom-3 left-4 right-4 flex items-center justify-between gap-2 text-white">
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#0b2545]/85 text-emerald-300 text-xs font-bold">
-              <Gamepad2 className="w-3.5 h-3.5" />
-              Interaktives Lernspiel
-            </span>
-            <span className="text-xs font-bold bg-[#0d9488] px-3 py-1 rounded-lg shadow">
-              Jetzt spielen
-            </span>
-          </div>
-        </button>
-
-        <div className="p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="flex items-start gap-3.5">
-            <img
-              src={GAME_ART_ASSETS.iconSquare}
-              alt="Bio-Flug App-Icon"
-              className="hidden sm:block w-14 h-14 rounded-2xl object-cover border border-[#d8e6df] shadow-xs shrink-0"
-            />
-            <div>
-              <h3 className="font-display text-xl sm:text-2xl font-bold text-[#0b2545] leading-tight">
-                3BT1 Bio-Flug · Schirmflug-Quiz
-              </h3>
-              <p className="text-xs sm:text-sm text-slate-600 mt-1 leading-relaxed max-w-2xl">
-                Schwebe mit dem 3BT1-Maskottchen durch Vögel, Viren &amp; Gaswolken und
-                löse an jedem Wissens-Strang eine Prüfungsfrage der gewählten Untereinheit.
-              </p>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2 lg:max-w-[56%] lg:justify-end">
-            {playableUnits.map((u) => (
-              <button
-                key={`game-unit-${u.id}`}
-                type="button"
-                onClick={() => onLaunchGame(u.id)}
-                className="inline-flex items-center gap-1.5 px-3 min-h-[40px] rounded-xl border border-slate-200 bg-slate-50 hover:bg-emerald-50 hover:border-[#0d9488] text-xs font-bold text-[#0b2545] cursor-pointer transition-colors"
-              >
-                <Gamepad2 className="w-3.5 h-3.5 text-[#0d9488]" />
-                <span>
-                  {u.id === 'anatomie-knochen-1'
-                    ? 'Knochen spielen'
-                    : u.id === 'anatomie-bindegewebe-2'
-                    ? 'Bindegewebe spielen'
-                    : u.id === 'anatomie-gefaesssystem-3'
-                    ? 'Gefäßsystem spielen'
-                    : u.id === 'anatomie-herz-4'
-                    ? 'Herz spielen'
-                    : u.id === 'physik-schwingungen-1'
-                    ? 'Physik spielen'
-                    : u.id === 'mathe-trigonometrie-1'
-                    ? 'Trigonometrie spielen'
-                    : u.title}
-                </span>
-              </button>
-            ))}
-            <button
-              type="button"
-              onClick={() => onLaunchGame('all', true)}
-              className="inline-flex items-center gap-1.5 px-3.5 min-h-[44px] rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 text-xs sm:text-sm font-bold cursor-pointer transition-colors"
-            >
-              <Trophy className="w-4 h-4 text-amber-600" />
-              <span>Bestenliste</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onLaunchGame('all')}
-              className="inline-flex items-center gap-2 px-4 min-h-[44px] rounded-xl bg-[#0d9488] hover:bg-[#0f766e] text-white text-xs sm:text-sm font-bold cursor-pointer transition-colors"
-            >
-              <Gamepad2 className="w-4 h-4" />
-              <span>Spiel öffnen</span>
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* Mobile horizontal scroll rail, wraps cleanly on tablet/desktop — Alle Fächer entfernt */}
+      {/* Fachauswahl — eigenes Lehrerfach leuchtet direkt auf */}
       <div
         id="test-filters"
-        className="flex sm:flex-wrap gap-2 overflow-x-auto sm:overflow-visible no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0 pb-1"
+        className="flex sm:flex-wrap gap-2 overflow-x-auto sm:overflow-visible no-scrollbar -mx-3.5 px-3.5 scroll-px-3.5 sm:mx-0 sm:px-0 pb-1.5 pt-1"
         role="group"
         aria-label="Fach auswählen"
       >
         {SUBJECTS.map((subj) => {
           const isSelected = selectedSubject === subj.id;
+          const isTeacherOwned = highlightedSubjectIds.has(subj.id);
           const noteCount = ownNotes.filter((n) => n.subject === subj.id).length;
           return (
             <button
               key={subj.id}
               type="button"
+              data-teacher-owned={isTeacherOwned ? 'true' : 'false'}
               onClick={() => {
                 setConfirmDeleteId(null);
                 setSelectedSubject(subj.id);
               }}
-              className={`inline-flex items-center gap-1.5 px-3.5 min-h-[44px] rounded-xl text-xs sm:text-sm font-semibold border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                isSelected
+              className={`inline-flex items-center gap-1.5 px-3.5 min-h-[44px] rounded-xl text-xs sm:text-sm font-semibold border transition-transform duration-150 cursor-pointer whitespace-nowrap shrink-0 ${
+                isTeacherOwned
+                  ? isSelected
+                    ? 'bg-gradient-to-r from-[#0b2545] via-[#0f766e] to-[#10b981] text-white teacher-subject-glow'
+                    : 'bg-emerald-50 text-[#064e3b] teacher-subject-glow hover:bg-emerald-100'
+                  : isSelected
                   ? 'bg-[#0b2545] text-white border-transparent shadow-xs'
                   : 'bg-white text-slate-700 border-[#d8e6df] hover:text-[#0b2545]'
               }`}
             >
+              {isTeacherOwned && (
+                <GraduationCap
+                  className={`w-4 h-4 shrink-0 ${
+                    isSelected ? 'text-emerald-200' : 'text-[#0d9488]'
+                  }`}
+                />
+              )}
               <span>{subj.label}</span>
+              {isTeacherOwned && (
+                <span
+                  className={`px-1.5 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wide ${
+                    isSelected
+                      ? 'bg-white/20 text-emerald-100'
+                      : 'bg-emerald-600/20 text-[#0f766e]'
+                  }`}
+                >
+                  Dein Fach
+                </span>
+              )}
               {noteCount > 0 && (
                 <span
                   className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold tabular-nums ${
@@ -370,6 +540,255 @@ export function TestsView({
           );
         })}
       </div>
+
+      {/* Lehrer-Fach-Dropzone (nur im eigenen leuchtenden Fach sichtbar & benutzbar) */}
+      {isOwnedSubject ? (
+        <section
+          id="teacher-subject-dropzone"
+          aria-label={`Unterlagen für ${activeSubjectMeta?.label || selectedSubject} hinzufügen`}
+          className="rounded-3xl border-2 border-emerald-400 bg-gradient-to-br from-emerald-50/95 via-white to-teal-50/80 p-5 sm:p-6 shadow-sm teacher-subject-glow space-y-4"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-[#0b2545] to-[#0d9488] text-white flex items-center justify-center shrink-0 shadow-xs">
+                <FolderUp className="w-5 h-5" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-emerald-100 text-[#0f766e] text-[11px] font-extrabold uppercase tracking-wide">
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    Dein Fach · {activeSubjectMeta?.label || selectedSubject}
+                  </span>
+                  {isGoogleAuthenticated && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-white border border-emerald-200 text-[11px] font-semibold text-slate-600">
+                      Google verbunden
+                    </span>
+                  )}
+                  {teacherEmail && (
+                    <span className="text-xs font-medium text-slate-500">
+                      {teacherEmail}
+                    </span>
+                  )}
+                </div>
+                <h3 className="font-display text-lg sm:text-xl font-bold text-[#0b2545] mt-1">
+                  Unterlagen für {activeSubjectMeta?.label || selectedSubject} hinzufügen
+                </h3>
+                <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
+                  Ziehe PDF, PowerPoint, Arbeitsblätter, Bilder, Videos oder Audios direkt
+                  hierher — sie erscheinen sofort für deine Klasse in diesem Fach.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 flex-wrap self-start sm:self-center">
+              {!isGoogleAuthenticated && onConnectTeacherGoogle && (
+                <button
+                  type="button"
+                  id="teacher-connect-google-btn"
+                  onClick={() => void handleConnectGoogleClick()}
+                  disabled={connectingGoogle}
+                  className="inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-[#0b2545] cursor-pointer disabled:opacity-60"
+                >
+                  <span>
+                    {connectingGoogle ? 'Verbinde Google...' : 'Mit Google verknüpfen'}
+                  </span>
+                </button>
+              )}
+
+              {subjectUnits.length > 0 && (
+                <select
+                  aria-label="Lerneinheit optional zuordnen"
+                  value={dropUnitId}
+                  onChange={(e) => setDropUnitId(e.target.value)}
+                  className="min-h-[44px] px-3 rounded-xl border border-[#d8e6df] bg-white text-base sm:text-xs font-semibold text-[#0b2545] focus:outline-none focus:border-[#0d9488]"
+                >
+                  <option value="">Allgemein in {activeSubjectMeta?.label || 'diesem Fach'}</option>
+                  {subjectUnits.map((u) => (
+                    <option key={`drop-unit-${u.id}`} value={u.id}>
+                      {u.title}
+                    </option>
+                  ))}
+                </select>
+              )}
+
+              <button
+                type="button"
+                id="teacher-note-toggle-btn"
+                onClick={() => setNoteComposerOpen((v) => !v)}
+                className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 rounded-xl border border-[#d8e6df] bg-white hover:border-[#0d9488] text-xs font-bold text-[#0b2545] cursor-pointer"
+              >
+                <Link2 className="w-3.5 h-3.5 text-[#0d9488]" />
+                <span>{noteComposerOpen ? 'Hinweis schließen' : 'Link / Hinweis'}</span>
+              </button>
+            </div>
+          </div>
+
+          {dropError && (
+            <div
+              role="alert"
+              className="rounded-xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs sm:text-sm font-semibold text-red-700"
+            >
+              {dropError}
+            </div>
+          )}
+
+          {dropSuccess && (
+            <div
+              role="status"
+              className="rounded-xl bg-emerald-50 border border-emerald-200 px-3.5 py-2.5 text-xs sm:text-sm font-semibold text-emerald-900 flex items-center gap-2"
+            >
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+              <span>{dropSuccess}</span>
+            </div>
+          )}
+
+          <div
+            onDragEnter={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              setDropDragActive(true);
+            }}
+            onDragOver={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              if (!dropDragActive) setDropDragActive(true);
+            }}
+            onDragLeave={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                setDropDragActive(false);
+              }
+            }}
+            onDrop={handleDropZoneDrop}
+            className={`rounded-2xl border-2 border-dashed p-6 sm:p-8 text-center transition-all ${
+              dropDragActive
+                ? 'border-[#0d9488] bg-emerald-100/70 scale-[1.005]'
+                : 'border-emerald-300 bg-white/90 hover:border-[#0d9488]'
+            }`}
+          >
+            <input
+              ref={dropFileInputRef}
+              type="file"
+              multiple
+              accept={TEACHER_DROP_ACCEPT}
+              onChange={(e) => {
+                if (e.target.files && e.target.files.length > 0) {
+                  void handleUploadDroppedFiles(e.target.files);
+                }
+                e.target.value = '';
+              }}
+              className="hidden"
+            />
+
+            {dropBusy ? (
+              <div className="max-w-md mx-auto space-y-2.5">
+                <Loader2 className="w-7 h-7 text-[#0d9488] animate-spin mx-auto" />
+                <p className="text-sm font-bold text-[#0b2545]">
+                  {dropStatusText || 'Wird hochgeladen...'}
+                </p>
+                <div className="h-2.5 rounded-full bg-slate-200 overflow-hidden">
+                  <div
+                    className="h-full bg-gradient-to-r from-[#0d9488] to-[#16a34a] transition-all duration-200"
+                    style={{ width: `${Math.max(8, dropProgress)}%` }}
+                  />
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                <div className="w-12 h-12 rounded-2xl bg-emerald-50 border border-emerald-200 text-[#0d9488] flex items-center justify-center mx-auto">
+                  <Upload className="w-6 h-6" />
+                </div>
+                <p className="text-sm sm:text-base font-bold text-[#0b2545]">
+                  Dateien für {activeSubjectMeta?.label || selectedSubject} hierhin ziehen &amp; ablegen
+                </p>
+                <p className="text-xs text-slate-500 max-w-lg mx-auto">
+                  Unterstützt: PDF, PowerPoint (.pptx), Word (.docx), MP3/Audio, Bilder &amp; MP4-Videos
+                </p>
+                <button
+                  type="button"
+                  id="teacher-dropzone-browse-btn"
+                  onClick={() => dropFileInputRef.current?.click()}
+                  className="inline-flex items-center gap-2 min-h-[42px] px-4 rounded-xl bg-[#0b2545] hover:bg-[#133868] text-white text-xs sm:text-sm font-bold cursor-pointer transition-colors"
+                >
+                  <Upload className="w-4 h-4" />
+                  <span>Unterlagen auswählen</span>
+                </button>
+              </div>
+            )}
+          </div>
+
+          {noteComposerOpen && (
+            <form
+              onSubmit={handleCreateQuickTeacherNote}
+              className="rounded-2xl border border-[#d8e6df] bg-white p-4 space-y-3"
+            >
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <input
+                  type="text"
+                  value={noteTitle}
+                  onChange={(e) => setNoteTitle(e.target.value)}
+                  placeholder={`Titel (z.B. Übungsblatt ${activeSubjectMeta?.label || ''})`}
+                  maxLength={120}
+                  className="px-3.5 py-2.5 border border-slate-300 rounded-xl text-sm focus:outline-none focus:border-[#0d9488]"
+                />
+                <input
+                  type="url"
+                  value={noteUrl}
+                  onChange={(e) => setNoteUrl(e.target.value)}
+                  placeholder="Externer Link (optional, https://...)"
+                  className="px-3.5 py-2.5 border border-slate-300 rounded-xl text-sm focus:outline-none focus:border-[#0d9488]"
+                />
+              </div>
+              <textarea
+                value={noteDesc}
+                onChange={(e) => setNoteDesc(e.target.value)}
+                placeholder="Kurze Beschreibung oder Hinweis für die Klasse..."
+                rows={2}
+                maxLength={600}
+                className="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-sm focus:outline-none focus:border-[#0d9488]"
+              />
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setNoteComposerOpen(false)}
+                  className="min-h-[38px] px-3.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 cursor-pointer"
+                >
+                  Abbrechen
+                </button>
+                <button
+                  type="submit"
+                  disabled={dropBusy}
+                  className="min-h-[38px] px-4 rounded-xl bg-[#0d9488] hover:bg-[#0f766e] text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+                >
+                  In {activeSubjectMeta?.label || selectedSubject} speichern
+                </button>
+              </div>
+            </form>
+          )}
+        </section>
+      ) : ownedTeacherSubjects.length > 0 && !isFullAdmin ? (
+        <div
+          id="teacher-subject-readonly-banner"
+          className="rounded-2xl border border-[#d8e6df] bg-white px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs sm:text-sm text-slate-600"
+        >
+          <span>
+            Nur Leseansicht in <strong>{activeSubjectMeta?.label || selectedSubject}</strong> — neue
+            Unterlagen kannst du ausschließlich in deinem Fach (<strong>{ownedSubjectLabels}</strong>)
+            hinzufügen.
+          </span>
+          {firstOwnedSubjectId && (
+            <button
+              type="button"
+              onClick={() => setSelectedSubject(firstOwnedSubjectId)}
+              className="inline-flex items-center gap-1.5 min-h-[36px] px-3.5 rounded-xl bg-emerald-50 border border-emerald-300 text-[#0f766e] text-xs font-bold hover:bg-emerald-100 cursor-pointer shrink-0 self-start sm:self-center"
+            >
+              <GraduationCap className="w-3.5 h-3.5" />
+              <span>Zu {SUBJECT_MAP[firstOwnedSubjectId]?.label || firstOwnedSubjectId}</span>
+            </button>
+          )}
+        </div>
+      ) : null}
 
       {/* Fach-Workspace Header + Mitschrift schreiben (in jedem Fach verfügbar) */}
       <section
@@ -427,7 +846,7 @@ export function TestsView({
               <button
                 type="button"
                 onClick={() => onCreateNote(selectedSubject)}
-                className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-xl border border-[#0d9488] bg-white hover:bg-emerald-50 text-xs font-bold text-[#0b2545] cursor-pointer shrink-0"
+                className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 rounded-xl border border-[#0d9488] bg-white hover:bg-emerald-50 text-xs font-bold text-[#0b2545] cursor-pointer shrink-0"
               >
                 <Pen className="w-3.5 h-3.5 text-[#0d9488]" />
                 <span>Jetzt starten</span>
@@ -460,7 +879,7 @@ export function TestsView({
                     <button
                       type="button"
                       onClick={() => onOpenNote(note, false)}
-                      className="flex-1 inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3 rounded-xl bg-[#0b2545] hover:bg-[#133868] text-white text-xs font-bold cursor-pointer transition-colors"
+                      className="flex-1 inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 rounded-xl bg-[#0b2545] hover:bg-[#133868] text-white text-xs font-bold cursor-pointer transition-colors"
                     >
                       <Pen className="w-3.5 h-3.5" />
                       <span>Öffnen &amp; schreiben</span>
@@ -476,14 +895,14 @@ export function TestsView({
                             setConfirmDeleteId(null);
                             onDeleteNote(note.id);
                           }}
-                          className="min-h-[40px] px-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold cursor-pointer"
+                          className="min-h-[44px] px-3 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold cursor-pointer"
                         >
                           Löschen
                         </button>
                         <button
                           type="button"
                           onClick={() => setConfirmDeleteId(null)}
-                          className="min-h-[40px] px-2 rounded-xl border border-slate-200 bg-white text-slate-600 text-xs font-semibold cursor-pointer"
+                          className="min-h-[44px] px-2.5 rounded-xl border border-slate-200 bg-white text-slate-600 text-xs font-semibold cursor-pointer"
                         >
                           Nein
                         </button>
@@ -493,7 +912,7 @@ export function TestsView({
                         type="button"
                         onClick={() => setConfirmDeleteId(note.id)}
                         aria-label={`Mitschrift ${note.title} löschen`}
-                        className="w-10 h-10 rounded-xl border border-slate-200 bg-white text-slate-500 hover:text-red-600 hover:border-red-200 flex items-center justify-center cursor-pointer shrink-0"
+                        className="w-11 h-11 rounded-xl border border-slate-200 bg-white text-slate-500 hover:text-red-600 hover:border-red-200 flex items-center justify-center cursor-pointer shrink-0"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -517,7 +936,7 @@ export function TestsView({
                 </h4>
               </div>
               <span className="text-[11px] font-semibold text-slate-500">
-                Nur für Admins &amp; Lehrkräfte sichtbar
+                Nur für Admins sichtbar
               </span>
             </div>
 
@@ -548,7 +967,7 @@ export function TestsView({
                       <button
                         type="button"
                         onClick={() => onOpenNote(cn, true)}
-                        className="inline-flex items-center gap-1 min-h-[38px] px-3 rounded-xl bg-white border border-emerald-300 hover:border-[#0d9488] text-xs font-bold text-[#0b2545] cursor-pointer shrink-0"
+                        className="inline-flex items-center gap-1 min-h-[44px] px-3 rounded-xl bg-white border border-emerald-300 hover:border-[#0d9488] text-xs font-bold text-[#0b2545] cursor-pointer shrink-0"
                       >
                         <Eye className="w-3.5 h-3.5 text-[#0d9488]" />
                         <span>Ansehen</span>
@@ -729,11 +1148,7 @@ export function TestsView({
                         {/* Visual Interactive Quick-Jump Tiles */}
                         <div
                           className={`grid grid-cols-1 ${
-                            quickTiles.length === 3
-                              ? 'sm:grid-cols-3'
-                              : quickTiles.length >= 5
-                              ? 'sm:grid-cols-2 lg:grid-cols-3'
-                              : 'sm:grid-cols-2'
+                            quickTiles.length === 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'
                           } gap-2.5 sm:gap-3 mt-5`}
                         >
                           {quickTiles.map((tile) => {
@@ -1054,11 +1469,11 @@ export function TestsView({
         </div>
       )}
 
-      {/* Shared Admin MP3s & Study Materials (publicly accessible to all users) */}
-      {sharedMaterials.length > 0 && (
+      {/* Fachbezogene & freigegebene Unterlagen (öffentlich für die Klasse sichtbar) */}
+      {(subjectMaterials.length > 0 || generalMaterials.length > 0) && (
         <section
-          aria-label="Freigegebene MP3s und Materialien"
-          className="bg-white rounded-3xl border border-[#d8e6df] p-5 sm:p-6 shadow-xs space-y-4"
+          aria-label="Unterlagen und freigegebene Materialien"
+          className="bg-white rounded-3xl border border-[#d8e6df] p-5 sm:p-6 shadow-xs space-y-5"
         >
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3.5">
             <div className="flex items-center gap-2.5">
@@ -1067,14 +1482,16 @@ export function TestsView({
               </div>
               <div>
                 <h3 className="font-display text-lg font-bold text-[#0b2545]">
-                  Freigegebene MP3s &amp; Zusatzmaterialien
+                  {subjectMaterials.length > 0
+                    ? `Unterlagen in ${activeSubjectMeta?.label || selectedSubject} (${subjectMaterials.length})`
+                    : 'Freigegebene MP3s & Zusatzmaterialien'}
                 </h3>
                 <p className="text-xs text-slate-500">
                   Direkt hier anhören, ansehen oder herunterladen
                 </p>
               </div>
             </div>
-            {isAdmin && onOpenAdminUpload && (
+            {(isFullAdmin || isOwnedSubject) && onOpenAdminUpload && (
               <button
                 type="button"
                 onClick={onOpenAdminUpload}
@@ -1086,107 +1503,152 @@ export function TestsView({
             )}
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {sharedMaterials.map((item) => {
-              const Icon =
-                item.category === 'audio'
-                  ? Music
-                  : item.category === 'video'
-                  ? Film
-                  : item.category === 'image'
-                  ? ImageIcon
-                  : item.category === 'note'
-                  ? StickyNote
-                  : FileText;
+          {[
+            {
+              key: 'subject-materials',
+              heading: null as string | null,
+              items: subjectMaterials,
+              allowDelete: canManageSubjectMaterials,
+            },
+            ...(generalMaterials.length > 0
+              ? [
+                  {
+                    key: 'general-materials',
+                    heading:
+                      subjectMaterials.length > 0
+                        ? 'Allgemeine Klassen-Materialien'
+                        : null,
+                    items: generalMaterials,
+                    allowDelete: isFullAdmin,
+                  },
+                ]
+              : []),
+          ]
+            .filter((group) => group.items.length > 0)
+            .map((group) => (
+              <div key={group.key} className="space-y-3">
+                {group.heading && (
+                  <h4 className="font-display text-sm font-bold text-slate-600">
+                    {group.heading}
+                  </h4>
+                )}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {group.items.map((item) => {
+                    const Icon =
+                      item.category === 'audio'
+                        ? Music
+                        : item.category === 'video'
+                        ? Film
+                        : item.category === 'image'
+                        ? ImageIcon
+                        : item.category === 'note'
+                        ? StickyNote
+                        : FileText;
 
-              return (
-                <article
-                  key={item.id}
-                  className="rounded-2xl border border-[#d8e6df] bg-[#f8fbfa] p-4 flex flex-col justify-between gap-3"
-                >
-                  <div className="space-y-2">
-                    <div className="flex items-center gap-2.5">
-                      <span className="w-9 h-9 rounded-xl bg-white border border-[#d8e6df] text-[#0d9488] flex items-center justify-center shrink-0">
-                        <Icon className="w-4 h-4" />
-                      </span>
-                      <div className="min-w-0">
-                        <h4 className="font-display font-bold text-sm text-[#0b2545] truncate">
-                          {item.title}
-                        </h4>
-                        {item.fileName && (
-                          <p className="text-[11px] font-mono text-slate-500 truncate">
-                            {item.fileName}
-                          </p>
+                    return (
+                      <article
+                        key={item.id}
+                        className="rounded-2xl border border-[#d8e6df] bg-[#f8fbfa] p-4 flex flex-col justify-between gap-3"
+                      >
+                        <div className="space-y-2">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <span className="w-9 h-9 rounded-xl bg-white border border-[#d8e6df] text-[#0d9488] flex items-center justify-center shrink-0">
+                                <Icon className="w-4 h-4" />
+                              </span>
+                              <div className="min-w-0">
+                                <h4 className="font-display font-bold text-sm text-[#0b2545] truncate">
+                                  {item.title}
+                                </h4>
+                                {item.fileName && (
+                                  <p className="text-[11px] font-mono text-slate-500 truncate">
+                                    {item.fileName}
+                                  </p>
+                                )}
+                              </div>
+                            </div>
+
+                            {group.allowDelete && (
+                              <button
+                                type="button"
+                                disabled={deletingMaterialId === item.id}
+                                onClick={() => void handleDeleteSharedMaterial(item.id)}
+                                aria-label={`${item.title} löschen`}
+                                className="w-8 h-8 rounded-lg border border-slate-200 bg-white text-slate-500 hover:text-red-600 hover:border-red-200 flex items-center justify-center cursor-pointer shrink-0 disabled:opacity-50"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
+
+                          {item.description && (
+                            <p className="text-xs text-slate-600 leading-relaxed whitespace-pre-line">
+                              {item.description}
+                            </p>
+                          )}
+
+                          {item.url && item.category === 'audio' && (
+                            <audio
+                              src={item.url}
+                              controls
+                              preload="metadata"
+                              className="w-full h-10"
+                            />
+                          )}
+
+                          {item.url && item.category === 'video' && (
+                            <video
+                              src={item.url}
+                              controls
+                              playsInline
+                              preload="metadata"
+                              className="w-full max-h-48 rounded-xl bg-slate-950 border border-slate-200"
+                            />
+                          )}
+
+                          {item.url && item.category === 'image' && (
+                            <img
+                              src={item.url}
+                              alt={item.title}
+                              className="w-full max-h-48 object-contain rounded-xl bg-white border border-[#d8e6df]"
+                            />
+                          )}
+                        </div>
+
+                        {(item.url || item.externalUrl) && (
+                          <div className="pt-2 border-t border-slate-200/70 flex items-center gap-2 flex-wrap">
+                            {item.url && (
+                              <a
+                                href={item.url}
+                                download={item.fileName || undefined}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1.5 min-h-[38px] px-3 rounded-xl bg-white border border-slate-200 hover:border-[#0d9488] text-xs font-bold text-[#0b2545]"
+                              >
+                                <Download className="w-3.5 h-3.5 text-[#0d9488]" />
+                                <span>Datei öffnen / laden</span>
+                              </a>
+                            )}
+                            {item.externalUrl && (
+                              <a
+                                href={item.externalUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1.5 min-h-[38px] px-3 rounded-xl bg-white border border-slate-200 hover:border-[#0d9488] text-xs font-bold text-[#0b2545]"
+                              >
+                                <Link2 className="w-3.5 h-3.5 text-[#0d9488]" />
+                                <span>Link öffnen</span>
+                                <ExternalLink className="w-3 h-3 text-slate-400" />
+                              </a>
+                            )}
+                          </div>
                         )}
-                      </div>
-                    </div>
-
-                    {item.description && (
-                      <p className="text-xs text-slate-600 leading-relaxed whitespace-pre-line">
-                        {item.description}
-                      </p>
-                    )}
-
-                    {item.url && item.category === 'audio' && (
-                      <audio
-                        src={item.url}
-                        controls
-                        preload="metadata"
-                        className="w-full h-10"
-                      />
-                    )}
-
-                    {item.url && item.category === 'video' && (
-                      <video
-                        src={item.url}
-                        controls
-                        playsInline
-                        preload="metadata"
-                        className="w-full max-h-48 rounded-xl bg-slate-950 border border-slate-200"
-                      />
-                    )}
-
-                    {item.url && item.category === 'image' && (
-                      <img
-                        src={item.url}
-                        alt={item.title}
-                        className="w-full max-h-48 object-contain rounded-xl bg-white border border-[#d8e6df]"
-                      />
-                    )}
-                  </div>
-
-                  {(item.url || item.externalUrl) && (
-                    <div className="pt-2 border-t border-slate-200/70 flex items-center gap-2 flex-wrap">
-                      {item.url && (
-                        <a
-                          href={item.url}
-                          download={item.fileName || undefined}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 min-h-[38px] px-3 rounded-xl bg-white border border-slate-200 hover:border-[#0d9488] text-xs font-bold text-[#0b2545]"
-                        >
-                          <Download className="w-3.5 h-3.5 text-[#0d9488]" />
-                          <span>Datei öffnen / laden</span>
-                        </a>
-                      )}
-                      {item.externalUrl && (
-                        <a
-                          href={item.externalUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1.5 min-h-[38px] px-3 rounded-xl bg-white border border-slate-200 hover:border-[#0d9488] text-xs font-bold text-[#0b2545]"
-                        >
-                          <Link2 className="w-3.5 h-3.5 text-[#0d9488]" />
-                          <span>Link öffnen</span>
-                          <ExternalLink className="w-3 h-3 text-slate-400" />
-                        </a>
-                      )}
-                    </div>
-                  )}
-                </article>
-              );
-            })}
-          </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
         </section>
       )}
     </section>

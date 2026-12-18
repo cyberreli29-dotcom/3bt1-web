@@ -1,3 +1,4 @@
+import type { SubjectId } from '../types';
 import { requireAdminBearerToken } from './adminAuthToken';
 
 export type MaterialVisibility = 'public' | 'admin_only';
@@ -9,6 +10,7 @@ export interface AdminMaterialItem {
   category: MaterialCategory;
   title: string;
   description: string;
+  subject?: SubjectId | null;
   unitId: string | null;
   visibility: MaterialVisibility;
   fileName: string | null;
@@ -83,6 +85,7 @@ export async function createAdminMaterialNote(input: {
   title: string;
   description: string;
   externalUrl: string;
+  subject?: SubjectId | null;
   unitId: string | null;
   visibility: MaterialVisibility;
 }): Promise<AdminMaterialItem> {
@@ -110,6 +113,7 @@ export async function uploadAdminMaterialFile(
     file: File;
     title: string;
     description: string;
+    subject?: SubjectId | null;
     unitId: string | null;
     visibility: MaterialVisibility;
   },
@@ -128,6 +132,7 @@ export async function uploadAdminMaterialFile(
     body: JSON.stringify({
       title: input.title,
       description: input.description,
+      subject: input.subject || null,
       unitId: input.unitId,
       visibility: input.visibility,
       fileName: file.name,

@@ -30,6 +30,7 @@ import {
   isValidMaterialId,
   isValidMaterialSignature,
   normalizeMaterialVisibility,
+  normalizeOptionalSubjectId,
   normalizeOptionalUnitId,
   sanitizeMaterialUrl,
   validateMaterialChunkInitRequest,
@@ -37,11 +38,17 @@ import {
 import {
   TEACHER_TOKEN_PREFIX,
   type TeacherDirectoryMap,
+  type TeacherSubjectId,
+  canCallerManageExistingMaterial,
+  evaluateTeacherSubjectWrite,
+  inferSubjectIdFromUnitId,
   maskTeacherDirectory,
   mintTeacherSessionToken,
   normalizeTeacherSubject,
   resolveTeacherEmailForLogin,
+  resolveTeacherSubjectsForEmail,
   sanitizeTeacherDirectory,
+  teacherOwnsSubjectId,
   verifyTeacherPasscodeAsync,
   verifyTeacherSessionToken,
 } from './server/teacherPolicy.ts';
@@ -99,6 +106,7 @@ interface PendingMaterialUploadMeta {
   ownerEmail: string;
   title: string;
   description: string;
+  subject: string | null;
   unitId: string | null;
   visibility: MaterialVisibility;
   fileName: string;
@@ -113,6 +121,9 @@ interface PendingMaterialUploadMeta {
 interface VerifiedAdmin {
   uid: string;
   email: string;
+  role: 'admin' | 'teacher';
+  teacherSubject?: TeacherSubjectId;
+  matchedTeacherSubjects: TeacherSubjectId[];
 }
 
 function loadFirebaseConfig(): FirebaseAppletConfig {
@@ -142,6 +153,8 @@ async function verifyAdminRequest(req: Request): Promise<VerifiedAdmin> {
   }
 
   const idToken = match[1];
+  const teacherDir = await readTeacherDirectory();
+
   if (idToken.startsWith(TEACHER_TOKEN_PREFIX)) {
     const teacher = verifyTeacherSessionToken(idToken, TEACHER_SESSION_SECRET);
     if (!teacher) {
@@ -149,7 +162,17 @@ async function verifyAdminRequest(req: Request): Promise<VerifiedAdmin> {
       (err as Error & { statusCode?: number }).statusCode = 401;
       throw err;
     }
-    return { uid: teacher.uid, email: teacher.email };
+    const matched = resolveTeacherSubjectsForEmail(teacherDir, teacher.email);
+    if (!matched.includes(teacher.subject)) {
+      matched.unshift(teacher.subject);
+    }
+    return {
+      uid: teacher.uid,
+      email: teacher.email,
+      role: 'teacher',
+      teacherSubject: teacher.subject,
+      matchedTeacherSubjects: matched,
+    };
   }
 
   let decoded;
@@ -168,16 +191,20 @@ async function verifyAdminRequest(req: Request): Promise<VerifiedAdmin> {
   }
 
   const email = (decoded.email || '').trim().toLowerCase();
+  const matchedTeacherSubjects = resolveTeacherSubjectsForEmail(teacherDir, email);
+
   if (email === BOOTSTRAPPED_ADMIN_EMAIL) {
-    return { uid: decoded.uid, email };
+    return { uid: decoded.uid, email, role: 'admin', matchedTeacherSubjects };
   }
 
-  const teacherDir = await readTeacherDirectory();
-  const isRegisteredTeacherEmail = Object.values(teacherDir).some(
-    (entry) => entry?.email?.toLowerCase() === email
-  );
-  if (isRegisteredTeacherEmail) {
-    return { uid: decoded.uid, email };
+  if (matchedTeacherSubjects.length > 0) {
+    return {
+      uid: decoded.uid,
+      email,
+      role: 'teacher',
+      teacherSubject: matchedTeacherSubjects[0],
+      matchedTeacherSubjects,
+    };
   }
 
   // Verify admin role directly against Firestore security rules using the caller's own verified ID token
@@ -200,7 +227,7 @@ async function verifyAdminRequest(req: Request): Promise<VerifiedAdmin> {
     throw err;
   }
 
-  return { uid: decoded.uid, email };
+  return { uid: decoded.uid, email, role: 'admin', matchedTeacherSubjects };
 }
 
 async function cleanupStaleUploads(): Promise<void> {
@@ -472,17 +499,17 @@ async function startServer(): Promise<void> {
     try {
       res.setHeader('Cache-Control', 'no-store');
       const subjects = await readTeacherDirectory();
-      let isAuthorized = false;
+      let caller: VerifiedAdmin | null = null;
       if (req.headers.authorization) {
         try {
-          await verifyAdminRequest(req);
-          isAuthorized = true;
+          caller = await verifyAdminRequest(req);
         } catch {
-          isAuthorized = false;
+          caller = null;
         }
       }
       res.json({
-        subjects: isAuthorized ? subjects : maskTeacherDirectory(subjects),
+        subjects: caller ? subjects : maskTeacherDirectory(subjects),
+        matchedSubjects: caller?.matchedTeacherSubjects || [],
       });
     } catch (error) {
       sendAuthOrServerError(res, error, 'Lehrer-Verzeichnis konnte nicht geladen werden.');
@@ -538,9 +565,91 @@ async function startServer(): Promise<void> {
           { subject, teacherName, email: emailCheck.email },
           TEACHER_SESSION_SECRET
         );
-        res.json({ token, session, directory: nextDirectory });
+        const matchedSubjects = resolveTeacherSubjectsForEmail(nextDirectory, emailCheck.email);
+        if (!matchedSubjects.includes(subject)) {
+          matchedSubjects.unshift(subject);
+        }
+        res.json({ token, session, directory: nextDirectory, matchedSubjects });
       } catch (error) {
         sendAuthOrServerError(res, error, 'Lehrer-Anmeldung fehlgeschlagen.');
+      }
+    }
+  );
+
+  app.post(
+    '/api/teacher/link-google',
+    express.json({ limit: '16kb' }),
+    async (req: Request, res: Response) => {
+      try {
+        const subject = normalizeTeacherSubject(req.body?.subject);
+        if (!subject) {
+          res.status(400).json({ error: 'Bitte wähle ein gültiges Unterrichtsfach aus.' });
+          return;
+        }
+
+        const idToken = typeof req.body?.idToken === 'string' ? req.body.idToken.trim() : '';
+        if (!idToken) {
+          res.status(401).json({ error: 'Google-Anmeldetoken fehlt.' });
+          return;
+        }
+
+        let decoded;
+        try {
+          decoded = await getAuth(adminApp).verifyIdToken(idToken);
+        } catch {
+          res.status(401).json({ error: 'Google-Sitzungstoken ist ungültig oder abgelaufen.' });
+          return;
+        }
+        if (decoded.email_verified !== true || !decoded.email) {
+          res.status(403).json({ error: 'Bitte verwende ein bestätigtes Google-Konto.' });
+          return;
+        }
+
+        const googleEmail = decoded.email.trim().toLowerCase();
+        let teacherName: string | null = null;
+        if (typeof req.body?.password === 'string' && req.body.password.trim()) {
+          teacherName = await verifyTeacherPasscodeAsync(
+            subject,
+            req.body.password,
+            process.env.TEACHER_PASSCODES_JSON
+          );
+          if (!teacherName) {
+            res.status(401).json({ error: 'Das Lehrer-Passwort stimmt für dieses Fach nicht.' });
+            return;
+          }
+        } else {
+          const authHeader = req.headers.authorization || '';
+          const match = /^Bearer\s+(.+)$/i.exec(authHeader.trim());
+          const bearer = match?.[1] || '';
+          if (!bearer.startsWith(TEACHER_TOKEN_PREFIX)) {
+            res.status(401).json({ error: 'Lehrer-Passwort oder aktive Lehrer-Sitzung erforderlich.' });
+            return;
+          }
+          const session = verifyTeacherSessionToken(bearer, TEACHER_SESSION_SECRET);
+          if (!session || session.subject !== subject) {
+            res.status(401).json({ error: 'Lehrer-Sitzung abgelaufen. Bitte erneut anmelden.' });
+            return;
+          }
+          teacherName = session.teacherName;
+        }
+
+        const directory = await readTeacherDirectory();
+        const nextDirectory = await writeTeacherDirectory({
+          ...directory,
+          [subject]: {
+            subject,
+            email: googleEmail,
+            teacherName,
+            updatedAtIso: new Date().toISOString(),
+          },
+        });
+        const matchedSubjects = resolveTeacherSubjectsForEmail(nextDirectory, googleEmail);
+        if (!matchedSubjects.includes(subject)) {
+          matchedSubjects.unshift(subject);
+        }
+        res.json({ directory: nextDirectory, matchedSubjects });
+      } catch (error) {
+        sendAuthOrServerError(res, error, 'Google-Konto konnte nicht verknüpft werden.');
       }
     }
   );
@@ -563,6 +672,16 @@ async function startServer(): Promise<void> {
         if (!validation.ok) {
           res.status(400).json({ error: validation.error });
           return;
+        }
+
+        if (admin.role === 'teacher') {
+          const unitSubject = inferSubjectIdFromUnitId(validation.unitId);
+          if (!teacherOwnsSubjectId(admin.matchedTeacherSubjects, unitSubject)) {
+            res.status(403).json({
+              error: 'Du kannst Audio-Dateien nur für deine eigenen Unterrichtsfächer hochladen.',
+            });
+            return;
+          }
         }
 
         await cleanupStaleUploads();
@@ -789,14 +908,23 @@ async function startServer(): Promise<void> {
     }
   );
 
-  // Remove server-hosted custom audio for a unit (Admin only)
+  // Remove server-hosted custom audio for a unit (Admin or subject teacher)
   app.delete('/api/admin/audio/:unitId', async (req: Request, res: Response) => {
     try {
-      await verifyAdminRequest(req);
+      const admin = await verifyAdminRequest(req);
       const { unitId } = req.params;
       if (!isValidUnitId(unitId)) {
         res.status(400).json({ error: 'Ungültige Lerneinheits-ID.' });
         return;
+      }
+      if (admin.role === 'teacher') {
+        const unitSubject = inferSubjectIdFromUnitId(unitId);
+        if (!teacherOwnsSubjectId(admin.matchedTeacherSubjects, unitSubject)) {
+          res.status(403).json({
+            error: 'Du kannst Audio-Dateien nur für deine eigenen Unterrichtsfächer löschen.',
+          });
+          return;
+        }
       }
       await removeUnitAudioFiles(unitId);
       res.json({ ok: true });
@@ -812,13 +940,16 @@ async function startServer(): Promise<void> {
     res.json({ items: filterMaterialsForRole(all, false) });
   });
 
-  // Admin full list (includes admin_only material drops & notes)
+  // Admin full list (includes admin_only material drops & notes; teachers only see their own subjects)
   app.get('/api/admin/materials', async (req: Request, res: Response) => {
     try {
-      await verifyAdminRequest(req);
+      const caller = await verifyAdminRequest(req);
       res.setHeader('Cache-Control', 'no-store');
       const all = await readMaterialManifest();
-      res.json({ items: filterMaterialsForRole(all, true) });
+      const visible = filterMaterialsForRole(all, true).filter((item) =>
+        canCallerManageExistingMaterial(caller, item)
+      );
+      res.json({ items: visible });
     } catch (error) {
       sendAuthOrServerError(res, error, 'Materialien konnten nicht geladen werden.');
     }
@@ -838,8 +969,20 @@ async function startServer(): Promise<void> {
             ? req.body.description.trim().slice(0, 600)
             : '';
         const externalUrl = sanitizeMaterialUrl(req.body?.externalUrl);
+        const subject = normalizeOptionalSubjectId(req.body?.subject);
         const unitId = normalizeOptionalUnitId(req.body?.unitId);
         const visibility = normalizeMaterialVisibility(req.body?.visibility);
+
+        const subjectCheck = evaluateTeacherSubjectWrite({
+          role: admin.role,
+          matchedTeacherSubjects: admin.matchedTeacherSubjects,
+          requestedSubject: subject,
+          requestedUnitId: unitId,
+        });
+        if (subjectCheck.ok === false) {
+          res.status(subjectCheck.statusCode).json({ error: subjectCheck.error });
+          return;
+        }
 
         if (!title) {
           res.status(400).json({ error: 'Bitte gib einen Titel für das Material ein.' });
@@ -858,6 +1001,7 @@ async function startServer(): Promise<void> {
           category: 'note',
           title,
           description,
+          subject: subjectCheck.effectiveSubject,
           unitId,
           visibility,
           fileName: null,
@@ -890,6 +1034,7 @@ async function startServer(): Promise<void> {
         const validation = validateMaterialChunkInitRequest({
           title: req.body?.title,
           description: req.body?.description,
+          subject: req.body?.subject,
           unitId: req.body?.unitId,
           visibility: req.body?.visibility,
           fileName: req.body?.fileName,
@@ -900,6 +1045,17 @@ async function startServer(): Promise<void> {
 
         if (!validation.ok) {
           res.status(400).json({ error: validation.error });
+          return;
+        }
+
+        const subjectCheck = evaluateTeacherSubjectWrite({
+          role: admin.role,
+          matchedTeacherSubjects: admin.matchedTeacherSubjects,
+          requestedSubject: validation.subject,
+          requestedUnitId: validation.unitId,
+        });
+        if (subjectCheck.ok === false) {
+          res.status(subjectCheck.statusCode).json({ error: subjectCheck.error });
           return;
         }
 
@@ -921,6 +1077,7 @@ async function startServer(): Promise<void> {
           ownerEmail: admin.email,
           title: validation.title,
           description: validation.description,
+          subject: subjectCheck.effectiveSubject,
           unitId: validation.unitId,
           visibility: validation.visibility,
           fileName: validation.fileName,
@@ -1112,6 +1269,7 @@ async function startServer(): Promise<void> {
           category: meta.category,
           title: meta.title,
           description: meta.description,
+          subject: meta.subject ?? null,
           unitId: meta.unitId,
           visibility: meta.visibility,
           fileName: meta.fileName,
@@ -1144,7 +1302,7 @@ async function startServer(): Promise<void> {
     express.json({ limit: '16kb' }),
     async (req: Request, res: Response) => {
       try {
-        await verifyAdminRequest(req);
+        const caller = await verifyAdminRequest(req);
         const { id } = req.params;
         if (!isValidMaterialId(id)) {
           res.status(400).json({ error: 'Ungültige Material-ID.' });
@@ -1158,6 +1316,13 @@ async function startServer(): Promise<void> {
         }
 
         const current = items[idx];
+        if (!canCallerManageExistingMaterial(caller, current)) {
+          res.status(403).json({
+            error: 'Du kannst nur Unterlagen in deinen eigenen Unterrichtsfächern bearbeiten.',
+          });
+          return;
+        }
+
         const next: AdminMaterialItem = {
           ...current,
           visibility:
@@ -1184,7 +1349,7 @@ async function startServer(): Promise<void> {
 
   app.delete('/api/admin/materials/:id', async (req: Request, res: Response) => {
     try {
-      await verifyAdminRequest(req);
+      const caller = await verifyAdminRequest(req);
       const { id } = req.params;
       if (!isValidMaterialId(id)) {
         res.status(400).json({ error: 'Ungültige Material-ID.' });
@@ -1195,6 +1360,13 @@ async function startServer(): Promise<void> {
       const target = items.find((i) => i.id === id);
       if (!target) {
         res.status(404).json({ error: 'Material nicht gefunden.' });
+        return;
+      }
+
+      if (!canCallerManageExistingMaterial(caller, target)) {
+        res.status(403).json({
+          error: 'Du kannst nur Unterlagen in deinen eigenen Unterrichtsfächern löschen.',
+        });
         return;
       }
 
